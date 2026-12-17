@@ -51,8 +51,8 @@ export function buildSeed() {
     supportEmail: 'support@example.com',
     requireApproval: true,
     payments: {
-      jazzcash: { enabled: true, title: 'JazzCash', accountName: 'AUHS-MENU Demo', number: '0300 1234567', extra: '' },
-      easypaisa: { enabled: true, title: 'Easypaisa', accountName: 'AUHS-MENU Demo', number: '0345 7654321', extra: '' },
+      jazzcash: { enabled: true, title: 'JazzCash', accountName: 'Menu-QR Demo', number: '0300 1234567', extra: '' },
+      easypaisa: { enabled: true, title: 'Easypaisa', accountName: 'Menu-QR Demo', number: '0345 7654321', extra: '' },
       bank: { enabled: false, title: 'Bank transfer', accountName: '', number: '', extra: '' },
     },
   };

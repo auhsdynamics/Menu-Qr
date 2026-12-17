@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { doc, updateDoc } from 'firebase/firestore';
-import { Check, Copy, Crown, Globe2, ImagePlus, Link2, MessageCircle, Star, TrendingUp } from 'lucide-react';
+import { Check, Copy, Crown, Globe2, Link2, MessageCircle, Star, TrendingUp } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { usePlatform } from '../../context/PlatformContext';
 import { Badge, Field, PageHeader, Spinner, StatCard, Toggle, useToast } from '../../components/ui';
 import { REASONS, listingStatus, ratingOf } from '../../lib/marketplace';
-import { cn, fileToDataUrl, friendlyError, menuUrl } from '../../lib/utils';
+import { cn, friendlyError, menuUrl } from '../../lib/utils';
 
 const MAX_CUISINES = 4;
 
@@ -39,11 +39,7 @@ export default function Marketplace() {
     return { ...s, cuisines: [...s.cuisines, c] };
   });
 
-  const cover = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try { setF((s) => ({ ...s, coverImage: '' })); const url = await fileToDataUrl(file, 900, 0.75); setF((s) => ({ ...s, coverImage: url })); } catch (err) { toast.error(err.message); }
-  };
+  const cover = (e) => setF((s) => ({ ...s, coverImage: e.target.value.trim() }));
 
   const save = async (e) => {
     e.preventDefault();
@@ -112,12 +108,12 @@ export default function Marketplace() {
             <Field label="City"><input className="input" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="Karachi" /></Field>
             <Field label="Area"><input className="input" value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })} placeholder="Clifton" /></Field>
           </div>
-          <Field label="Cover photo" hint="A wide photo of your best dish or your place works well.">
+          <Field label="Cover photo URL" hint="Paste a live HTTPS image URL. Only the URL is saved in the database.">
             <div className="flex flex-wrap items-center gap-4">
-              <label className="grid h-24 w-44 cursor-pointer place-items-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 hover:border-brand hover:text-brand">
-                {f.coverImage ? <img src={f.coverImage} alt="Cover" className="h-full w-full object-cover" /> : <span className="flex flex-col items-center gap-1 text-xs font-semibold"><ImagePlus size={20} />Add cover</span>}
-                <input type="file" accept="image/*" className="hidden" onChange={cover} />
-              </label>
+              <div className="grid h-24 w-44 place-items-center overflow-hidden rounded-xl border border-slate-300 bg-slate-50">
+                {f.coverImage ? <img src={f.coverImage} alt="Cover" className="h-full w-full object-cover" /> : <span className="text-xs font-semibold text-slate-400">Cover preview</span>}
+              </div>
+              <input className="input min-w-56 flex-1" type="url" value={f.coverImage} onChange={cover} placeholder="https://example.com/cover.jpg" />
               {f.coverImage && <button type="button" className="text-xs font-semibold text-red-600" onClick={() => setF({ ...f, coverImage: '' })}>Remove cover</button>}
             </div>
           </Field>

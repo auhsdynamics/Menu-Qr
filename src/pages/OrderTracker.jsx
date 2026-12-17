@@ -130,7 +130,7 @@ export default function OrderTracker() {
         )}
 
         <div className="mt-5 flex flex-wrap justify-center gap-3">
-          {rest && <Link to={`/r/${rest.slug}`} className="btn border border-white/25 text-white hover:bg-white/10">Back to menu</Link>}
+          {rest && <Link to={`/${rest.slug}`} className="btn border border-white/25 text-white hover:bg-white/10">Back to menu</Link>}
           {rest?.phone && <a href={waLink(rest.phone, `Hello, about my order #${order.number}`)} target="_blank" rel="noreferrer" className="btn bg-[#25d366] text-white"><MessageCircle size={16} /> WhatsApp the restaurant</a>}
         </div>
       </div>

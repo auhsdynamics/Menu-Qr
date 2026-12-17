@@ -138,7 +138,7 @@ export default function Dashboard() {
           <ul className="mt-3 divide-y divide-slate-100">
             {d.latest.map((r) => (
               <li key={r.id} className="flex items-center justify-between py-2.5">
-                <div><p className="font-semibold">{r.name}</p><p className="text-xs text-slate-500">/r/{r.slug} · {timeAgo(r.createdAt)}</p></div>
+                <div><p className="font-semibold">{r.name}</p><p className="text-xs text-slate-500">/{r.slug} · {timeAgo(r.createdAt)}</p></div>
                 <Badge tone="gray">{getPlan(r.planId)?.name}</Badge>
               </li>
             ))}

@@ -149,7 +149,26 @@ export default function PublicMenu() {
     } catch { setCouponMsg('Could not check the coupon. Try again.'); }
   };
 
-  const sendWhatsApp = () => {
+  const sendWhatsApp = async () => {
+    setErr('');
+    if (!lines.length) return setErr('Your cart is empty.');
+    if (!rest?.phone) return setErr('This restaurant has not added a WhatsApp number.');
+    setPlacing(true);
+    const number = shortCode();
+    const data = {
+      number, type: 'dinein', table: f.table.trim(), customerName: f.name.trim(), phone: f.phone.trim(), address: '',
+      note: f.note.trim(), items: lines.map((l) => ({ name: l.name, variant: l.variant, price: l.price, qty: l.qty })),
+      subtotal: totals.subtotal, discount: 0, couponCode: '', service: 0, tax: 0, deliveryFee: 0,
+      total: totals.subtotal, currency: cur, status: 'new', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), source: 'whatsapp',
+    };
+    try {
+      await addDoc(collection(db, 'restaurants', rest.id, 'orders'), data);
+      updateDoc(doc(db, 'restaurants', rest.id), { orderCount: increment(1), orderClicks: increment(1) }).catch(() => {});
+    } catch {
+      setErr('Could not save the order. Please check your connection and try again.');
+      setPlacing(false);
+      return;
+    }
     const msg = [
       `*New order*${f.table ? ` (Table ${f.table})` : ''}`,
       ...(f.name.trim() ? [`Name: ${f.name.trim()}`] : []),
@@ -187,8 +206,10 @@ export default function PublicMenu() {
       updateDoc(doc(db, 'restaurants', rest.id), { orderCount: increment(1) }).catch(() => {});
       if (data.couponCode) updateDoc(doc(db, 'restaurants', rest.id, 'coupons', data.couponCode), { used: increment(1) }).catch(() => {});
       try { localStorage.setItem(MINE_KEY, JSON.stringify([...readMine().slice(-9), { rid: rest.id, oid: ref.id, number, at: Date.now() }])); } catch { /* ignore */ }
-      setCart({}); setCartOpen(false);
-      nav(`/track/${rest.id}/${ref.id}`);
+      setCart({});
+      setCartOpen(false);
+      setPlacing(false);
+      window.location.assign(`https://wa.me/${normalizePhone(rest.phone)}?text=${encodeURIComponent(msg)}`);
     } catch {
       setErr('We could not send your order. Please check your connection and try again.');
     } finally { setPlacing(false); }

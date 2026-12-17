@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { addDoc, collection, onSnapshot, query, serverTimestamp, where } from 'firebase/firestore';
-import { Check, Clock, Copy, FileText, ImagePlus, MessageCircle, Minus, Printer, X } from 'lucide-react';
+import { Check, Clock, Copy, FileText, MessageCircle, Minus, Printer, X } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { usePlatform } from '../../context/PlatformContext';
 import { useRestaurantPlan } from '../../context/useRestaurantPlan';
 import { Badge, Brand, Empty, Field, Modal, PageHeader, Spinner, useToast } from '../../components/ui';
 import { FEATURES, LIMITS, limitText } from '../../lib/defaults';
-import { cn, fileToDataUrl, fmtDate, formatPrice, friendlyError, toDate } from '../../lib/utils';
+import { cn, fmtDate, formatPrice, friendlyError, toDate } from '../../lib/utils';
 
 const statusTone = { pending: 'amber', approved: 'green', rejected: 'red' };
 
@@ -20,7 +20,6 @@ export default function Billing() {
   const [payments, setPayments] = useState([]);
   const [pick, setPick] = useState(null);
   const [f, setF] = useState({ method: '', txnId: '', sender: '', note: '', screenshot: '' });
-  const [shotBusy, setShotBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [invoice, setInvoice] = useState(null);
 
@@ -56,15 +55,6 @@ export default function Billing() {
       toast('Payment sent for checking. We will activate your plan shortly.');
       setPick(null);
     } catch (err) { toast.error(friendlyError(err)); } finally { setBusy(false); }
-  };
-
-  const pickShot = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setShotBusy(true);
-    try { setF((s) => ({ ...s, screenshot: '' })); setF((s) => ({ ...s })); const url = await fileToDataUrl(file, 1100, 0.72); setF((s) => ({ ...s, screenshot: url })); }
-    catch (err) { toast.error(err.message); } finally { setShotBusy(false); }
   };
 
   const copy = (t) => navigator.clipboard?.writeText(t).then(() => toast('Copied')).catch(() => {});
@@ -175,7 +165,7 @@ export default function Billing() {
       </Modal>
 
       <Modal open={Boolean(pick)} onClose={() => setPick(null)} title={pick ? `Pay for ${pick.name}` : ''}
-        footer={<><button className="btn-ghost" onClick={() => setPick(null)}>Cancel</button><button form="pay-form" className="btn-primary" disabled={busy || shotBusy || !f.method || !f.screenshot}>{busy && <Spinner />} I have paid, submit</button></>}>
+        footer={<><button className="btn-ghost" onClick={() => setPick(null)}>Cancel</button><button form="pay-form" className="btn-primary" disabled={busy || !f.method || !f.screenshot}>{busy && <Spinner />} I have paid, submit</button></>}>
         {pick && (
           <form id="pay-form" onSubmit={submit} className="space-y-4">
             <div className="rounded-xl bg-ink p-4 text-white">
@@ -201,12 +191,12 @@ export default function Billing() {
                     {m.extra && <p className="mt-1 text-slate-500">{m.extra}</p>}
                   </div>
                 )}
-                <Field label="2. Attach a screenshot of the payment" hint="Required. We check it before activating your plan. Make sure the amount and time are visible.">
+                <Field label="2. Payment screenshot URL" hint="Paste a live HTTPS image URL. It is saved as a URL and no image bytes are stored in the database.">
                   <div className="flex flex-wrap items-center gap-4">
-                    <label className={cn('grid h-32 w-24 cursor-pointer place-items-center overflow-hidden rounded-xl border-2 border-dashed bg-slate-50 text-slate-400 hover:border-brand hover:text-brand', f.screenshot ? 'border-emerald-400' : 'border-slate-300')}>
-                      {shotBusy ? <Spinner /> : f.screenshot ? <img src={f.screenshot} alt="Payment screenshot" className="h-full w-full object-cover" /> : <span className="flex flex-col items-center gap-1 px-2 text-center text-xs font-semibold"><ImagePlus size={22} />Add screenshot</span>}
-                      <input type="file" accept="image/*" className="hidden" onChange={pickShot} />
-                    </label>
+                    <div className="grid h-32 w-24 place-items-center overflow-hidden rounded-xl border border-slate-300 bg-slate-50">
+                      {f.screenshot ? <img src={f.screenshot} alt="Payment screenshot" className="h-full w-full object-cover" /> : <span className="px-2 text-center text-xs font-semibold text-slate-400">Preview</span>}
+                    </div>
+                    <input className="input min-w-56 flex-1" type="url" required value={f.screenshot} onChange={(e) => setF((s) => ({ ...s, screenshot: e.target.value.trim() }))} placeholder="https://example.com/payment.png" />
                     {f.screenshot && <button type="button" className="flex items-center gap-1 text-xs font-semibold text-red-600" onClick={() => setF({ ...f, screenshot: '' })}><X size={14} /> Remove</button>}
                   </div>
                 </Field>

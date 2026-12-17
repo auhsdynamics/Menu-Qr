@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
-import { ArrowDown, ArrowUp, ImagePlus, ListPlus, Pencil, Plus, Trash2, UtensilsCrossed, X, Flame, Tag } from 'lucide-react';
+import { ArrowDown, ArrowUp, ListPlus, Pencil, Plus, Trash2, UtensilsCrossed, X, Flame, Tag } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { useRestaurantPlan } from '../../context/useRestaurantPlan';
 import { Empty, Field, LockedNote, Modal, PageHeader, Spinner, Tabs, Toggle, useConfirm, useToast } from '../../components/ui';
-import { cn, fileToDataUrl, formatPrice, friendlyError } from '../../lib/utils';
+import { cn, formatPrice, friendlyError } from '../../lib/utils';
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 const EMOJIS = ['🍔', '🍕', '🍟', '🍗', '🥗', '🍝', '🍛', '🥙', '🌮', '🍣', '🥩', '🍳', '🥞', '🍰', '🍦', '☕', '🥤', '🍹', '🍜', '🥪'];
@@ -57,7 +57,6 @@ function CategoryModal({ open, onClose, rid, cat, bilingual, nextOrder }) {
 /* ---------------- Item modal ---------------- */
 function ItemModal({ open, onClose, rid, item, cats, defaultCat, P, nextOrder }) {
   const toast = useToast();
-  const fileRef = useRef(null);
   const blank = { name: '', nameUr: '', description: '', descriptionUr: '', price: '', categoryId: '', image: '', available: true, popular: false, isDeal: false, variants: [] };
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
@@ -66,14 +65,6 @@ function ItemModal({ open, onClose, rid, item, cats, defaultCat, P, nextOrder })
     if (open) setF(item ? { ...blank, ...item, price: item.price ?? '', variants: item.variants || [] } : { ...blank, categoryId: defaultCat || cats[0]?.id || '' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item]);
-
-  const pickImage = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try { setF((s) => ({ ...s, image: '' })); const url = await fileToDataUrl(file, 720, 0.78); setF((s) => ({ ...s, image: url })); }
-    catch (err) { toast.error(err.message); }
-    e.target.value = '';
-  };
 
   const setVariant = (i, k, v) => setF((s) => ({ ...s, variants: s.variants.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }));
 
@@ -108,12 +99,9 @@ function ItemModal({ open, onClose, rid, item, cats, defaultCat, P, nextOrder })
       footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button form="item-form" className="btn-primary" disabled={busy}>{busy && <Spinner />} Save item</button></>}>
       <form id="item-form" onSubmit={save} className="space-y-4">
         <div className="flex gap-4">
-          <button type="button" onClick={() => fileRef.current?.click()} className="relative grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 hover:border-brand hover:text-brand">
-            {f.image ? <img src={f.image} alt="" className="h-full w-full object-cover" /> : <span className="flex flex-col items-center gap-1 text-xs font-semibold"><ImagePlus size={22} />Photo</span>}
-          </button>
-          <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickImage} />
           <div className="flex-1 space-y-3">
             <Field label="Item name"><input className="input" required autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Zinger Burger" /></Field>
+            <Field label="Image URL (for photo)"><input className="input" value={f.image} onChange={(e) => setF({ ...f, image: e.target.value })} placeholder="https://example.com/image.jpg" /></Field>
             {f.image && <button type="button" onClick={() => setF({ ...f, image: '' })} className="text-xs font-semibold text-red-600">Remove photo</button>}
           </div>
         </div>

@@ -149,7 +149,7 @@ export default function Restaurants() {
                 </div>
                 <div className="min-w-0 flex-1 basis-48">
                   <p className="truncate font-semibold">{r.name}</p>
-                  <p className="truncate text-xs text-slate-500">{emailOf(r.ownerId) || '-'} · /r/{r.slug}</p>
+                  <p className="truncate text-xs text-slate-500">{emailOf(r.ownerId) || '-'} · /{r.slug}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge tone="dark">{getPlan(r.planId)?.name || r.planId}</Badge>
@@ -159,7 +159,7 @@ export default function Restaurants() {
                 </div>
                 <p className="w-32 text-xs text-slate-500">{r._s.expiresAt ? `${r._s.status === 'expired' ? 'Ended' : 'Until'} ${fmtDate(r._s.expiresAt)}` : ''}<br />{(r.views || 0).toLocaleString()} scans{r.orderCount ? `, ${r.orderCount} orders` : ''}</p>
                 <div className="flex">
-                  <a href={`/r/${r.slug}`} target="_blank" rel="noreferrer" aria-label="Open menu" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><ExternalLink size={16} /></a>
+                  <a href={`/${r.slug}`} target="_blank" rel="noreferrer" aria-label="Open menu" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><ExternalLink size={16} /></a>
                   <button aria-label="Manage" onClick={() => setEdit(r)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><Pencil size={16} /></button>
                   <button aria-label="Delete" onClick={() => remove(r)} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 size={16} /></button>
                 </div>

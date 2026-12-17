@@ -11,7 +11,7 @@ export default function SetupNeeded() {
   return (
     <div className="grid min-h-screen place-items-center bg-ink p-6">
       <div className="w-full max-w-lg rounded-2xl bg-white p-7 shadow-2xl">
-        <Brand name="AUHS-MENU" />
+        <Brand name="Menu-QR" />
         <h1 className="mt-6 font-display text-2xl font-extrabold">Connect Firebase to start</h1>
         <p className="mt-2 text-sm text-slate-500">The app is installed, but no Firebase keys were found in your .env file.</p>
         <ol className="mt-5 space-y-3">

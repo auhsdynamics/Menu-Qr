@@ -1,19 +1,18 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { doc, updateDoc } from 'firebase/firestore';
-import { ImagePlus, Lock, Moon, Sun } from 'lucide-react';
+import { Lock, Moon, Sun } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { useRestaurantPlan } from '../../context/useRestaurantPlan';
 import { Field, LockedNote, PageHeader, Spinner, Tabs, Toggle, useToast } from '../../components/ui';
 import { DAYS, defaultHours, orderTypesOf } from '../../lib/orders';
-import { cn, fileToDataUrl, friendlyError } from '../../lib/utils';
+import { cn, friendlyError } from '../../lib/utils';
 
 export default function Settings() {
   const { restaurant: r, profile, resetPassword, user } = useAuth();
   const P = useRestaurantPlan(r);
   const toast = useToast();
-  const fileRef = useRef(null);
   const [tab, setTab] = useState('profile');
   const [f, setF] = useState(() => ({
     name: r.name || '', description: r.description || '', address: r.address || '', phone: r.phone || '',
@@ -27,13 +26,6 @@ export default function Settings() {
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const num = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value === '' ? '' : Number(e.target.value) }));
   const setHour = (day, k, v) => setF((s) => ({ ...s, hours: { ...s.hours, [day]: { ...s.hours[day], [k]: v } } }));
-
-  const pickLogo = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try { const url = await fileToDataUrl(file, 320, 0.85); setF((s) => ({ ...s, logo: url })); } catch (err) { toast.error(err.message); }
-    e.target.value = '';
-  };
 
   const save = async (e) => {
     e.preventDefault();
@@ -71,12 +63,12 @@ export default function Settings() {
         {tab === 'profile' && (
           <div className="card p-5">
             <div className="flex gap-4">
-              <button type="button" onClick={() => fileRef.current?.click()} className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 hover:border-brand hover:text-brand">
-                {f.logo ? <img src={f.logo} alt="Logo" className="h-full w-full object-cover" /> : <span className="flex flex-col items-center gap-1 text-xs font-semibold"><ImagePlus size={20} />Logo</span>}
-              </button>
-              <input ref={fileRef} type="file" accept="image/*" hidden onChange={pickLogo} />
+              <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-300 bg-slate-50 text-slate-400">
+                {f.logo ? <img src={f.logo} alt="Logo" className="h-full w-full object-cover" /> : <span className="text-xs font-semibold">Logo preview</span>}
+              </div>
               <div className="flex-1 space-y-3">
                 <Field label="Restaurant name"><input className="input" required value={f.name} onChange={set('name')} /></Field>
+                <Field label="Logo image URL" hint="Paste a live HTTPS image URL. The URL is saved; the picture is not uploaded to the database."><input className="input" type="url" value={f.logo} onChange={set('logo')} placeholder="https://example.com/logo.png" /></Field>
                 {f.logo && <button type="button" className="text-xs font-semibold text-red-600" onClick={() => setF({ ...f, logo: '' })}>Remove logo</button>}
               </div>
             </div>
@@ -86,7 +78,7 @@ export default function Settings() {
               <Field label="WhatsApp number" hint="Orders and customer calls use this number. Example: 03001234567."><input className="input" inputMode="tel" value={f.phone} onChange={set('phone')} /></Field>
               <Field label="Currency symbol"><input className="input" value={f.currency} onChange={set('currency')} maxLength={6} /></Field>
             </div>
-            <p className="mt-4 text-xs text-slate-500">Menu link: <span className="font-semibold">/r/{r.slug}</span>. It cannot be changed because your printed QR codes use it.</p>
+            <p className="mt-4 text-xs text-slate-500">Menu link: <span className="font-semibold">/{r.slug}</span>. It cannot be changed because your printed QR codes use it.</p>
           </div>
         )}
 

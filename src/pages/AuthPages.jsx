@@ -16,7 +16,7 @@ function Shell({ title, subtitle, children, footer }) {
       <aside className="relative hidden overflow-hidden bg-ink p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute -right-32 top-1/3 h-96 w-96 rounded-full bg-brand/30 blur-[100px]" />
         <Link to="/"><Brand name={settings.appName} light /></Link>
-        <div className="pointer-events-none absolute right-14 top-28 animate-floaty"><QrCube size={84} value={`${window.location.origin}/r/dera-cafe`} /></div>
+        <div className="pointer-events-none absolute right-14 top-28 animate-floaty"><QrCube size={84} value={`${window.location.origin}/dera-cafe`} /></div>
         <div className="relative">
           <h2 className="font-display text-4xl font-extrabold leading-tight tracking-tight">{settings.tagline}</h2>
           <ul className="mt-8 space-y-4 text-white/75">
@@ -102,7 +102,7 @@ export function Login() {
             <button type="button" className="btn-ghost btn-sm" onClick={() => { setEmail('aushdynamics@gmail.com'); setPassword('admin123'); }}>Project owner</button>
             <button type="button" className="btn-ghost btn-sm" onClick={() => { setEmail('demo@demo.com'); setPassword('demo123'); }}>Restaurant (Dera Cafe)</button>
             <button type="button" className="btn-ghost btn-sm" onClick={() => { setEmail('faisal@demo.com'); setPassword('demo123'); }}>Pending account</button>
-            <a href="/r/dera-cafe" className="btn-ghost btn-sm">Customer menu</a>
+            <a href="/dera-cafe" className="btn-ghost btn-sm">Customer menu</a>
           </div>
           <button type="button" onClick={resetLocalData} className="mt-3 text-xs font-semibold text-slate-500 underline">Reset all demo data</button>
         </div>
@@ -182,7 +182,7 @@ export function Signup() {
           <Field label="WhatsApp number"><input className="input" required inputMode="tel" placeholder="03001234567" value={f.phone} onChange={set('phone')} /></Field>
         </div>
         <Field label="Restaurant name"><input className="input" required value={f.restaurantName} onChange={onRestaurant} placeholder="Dera Cafe" /></Field>
-        <Field label="Menu link" hint={`${window.location.host}/r/${slugify(f.slug) || 'your-name'}`}>
+        <Field label="Menu link" hint={`${window.location.host}/${slugify(f.slug) || 'your-name'}`}>
           <input className="input" required value={f.slug} onChange={(e) => { setSlugEdited(true); setF((s) => ({ ...s, slug: e.target.value })); }} />
         </Field>
         <Field label="Email"><input className="input" type="email" required autoComplete="email" value={f.email} onChange={set('email')} /></Field>

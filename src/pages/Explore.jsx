@@ -122,7 +122,7 @@ export default function Explore() {
 
   const open = (r) => {
     updateDoc(doc(db, 'restaurants', r.id), { mpClicks: increment(1) }).catch(() => {});
-    nav(`/r/${r.slug}?src=explore`);
+    nav(`/${r.slug}?src=explore`);
   };
   const clearAll = () => { setQ(''); setCuisine(''); setCity(''); setOnly({ open: false, delivery: false, top: false, favs: false }); };
 

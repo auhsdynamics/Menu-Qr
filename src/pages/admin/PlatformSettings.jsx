@@ -5,7 +5,7 @@ import { usePlatform } from '../../context/PlatformContext';
 import { useAuth } from '../../context/AuthContext';
 import { logActivity } from '../../lib/log';
 import { Brand, CompanyLockup, Field, PageHeader, Spinner, Toggle, useConfirm, useToast } from '../../components/ui';
-import { fileToDataUrl, friendlyError } from '../../lib/utils';
+import { friendlyError } from '../../lib/utils';
 import { isMock } from '../../lib/firebase';
 import { wipeDemoData } from '../../mock/reset';
 import { ImagePlus, Trash2 } from 'lucide-react';
@@ -27,13 +27,7 @@ export default function PlatformSettings() {
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const setPay = (key, k, v) => setF((s) => ({ ...s, payments: { ...s.payments, [key]: { ...s.payments[key], [k]: v } } }));
-
-  const upload = (key) => async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try { const url = await fileToDataUrl(file, 320, 0.9); setF((s) => ({ ...s, [key]: url })); } catch (err) { toast.error(err.message); }
-  };
+  const setImageUrl = (key) => (e) => setF((s) => ({ ...s, [key]: e.target.value.trim() }));
 
   const wipe = async () => {
     if (!(await confirm({ title: 'Delete ALL demo data?', text: 'This permanently removes every demo restaurant, menu, order, payment and login from this browser. Your plans, settings and super admin login stay. It cannot be undone and the demo data will not come back.', confirmText: 'Delete demo data' }))) return;
@@ -65,7 +59,7 @@ export default function PlatformSettings() {
               <div className="rounded-2xl bg-slate-100 p-4"><CompanyLockup size={44} tagline /></div>
               <div className="rounded-2xl bg-ink p-4"><CompanyLockup light size={44} /></div>
               <div className="flex flex-col gap-2">
-                <label className="btn-ghost btn-sm cursor-pointer"><ImagePlus size={15} /> Upload logo<input type="file" accept="image/*" className="hidden" onChange={upload('companyLogo')} /></label>
+                <Field label="Company logo image URL"><input className="input" type="url" value={f.companyLogo} onChange={setImageUrl('companyLogo')} placeholder="https://example.com/company-logo.png" /></Field>
                 {f.companyLogo && <button type="button" className="text-left text-xs font-semibold text-red-600" onClick={() => setF({ ...f, companyLogo: '' })}>Use the default logo</button>}
               </div>
             </div>
@@ -79,11 +73,10 @@ export default function PlatformSettings() {
               <div className="flex items-center gap-3"><input type="color" value={f.brandColor} onChange={set('brandColor')} className="h-11 w-16 cursor-pointer rounded-lg border border-slate-300 bg-white p-1" /><span className="text-sm font-semibold text-slate-500">{f.brandColor}</span></div>
             </Field>
           </div>
-          <Field label="Product logo" hint="Replaces the QR icon next to the product name. Leave empty for the default.">
+          <Field label="Product logo URL" hint="Paste a live HTTPS image URL. It is saved as a URL, not uploaded to the database.">
             <div className="flex flex-wrap items-center gap-4">
               <div className="rounded-2xl bg-slate-100 p-4"><Brand name={f.appName} /></div>
-              <label className="btn-ghost btn-sm cursor-pointer"><ImagePlus size={15} /> Upload logo<input type="file" accept="image/*" className="hidden" onChange={upload('appLogo')} /></label>
-              {f.appLogo && <button type="button" className="text-xs font-semibold text-red-600" onClick={() => setF({ ...f, appLogo: '' })}>Remove</button>}
+              <input className="input min-w-72 flex-1" type="url" value={f.appLogo} onChange={setImageUrl('appLogo')} placeholder="https://example.com/menu-qr-logo.png" />
             </div>
           </Field>
           <Field label="Tagline"><input className="input" value={f.tagline} onChange={set('tagline')} /></Field>

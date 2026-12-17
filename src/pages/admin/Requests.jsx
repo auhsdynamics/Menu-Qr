@@ -95,7 +95,7 @@ export default function Requests() {
                     <div><dt className="text-xs font-semibold text-slate-500">Owner</dt><dd className="font-medium">{o?.name || '-'}</dd></div>
                     <div><dt className="text-xs font-semibold text-slate-500">Email</dt><dd className="font-medium">{o?.email || '-'}</dd></div>
                     <div><dt className="text-xs font-semibold text-slate-500">Phone</dt><dd className="flex items-center gap-1.5 font-medium"><Phone size={13} />{r.phone || '-'}</dd></div>
-                    <div><dt className="text-xs font-semibold text-slate-500">Menu link</dt><dd className="font-medium">/r/{r.slug}</dd></div>
+                    <div><dt className="text-xs font-semibold text-slate-500">Menu link</dt><dd className="font-medium">/{r.slug}</dd></div>
                   </dl>
                   {r.approval === 'rejected' && r.rejectReason && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Reason: {r.rejectReason}</p>}
 

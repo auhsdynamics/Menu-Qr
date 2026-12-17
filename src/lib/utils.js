@@ -148,7 +148,7 @@ export function normalizePhone(v = '') {
 export const waLink = (phone, text) => `https://wa.me/${normalizePhone(phone)}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 
 export const menuUrl = (slug, settings) =>
-  `${(settings?.siteUrl || window.location.origin).replace(/\/$/, '')}/r/${slug}`;
+  `${(settings?.siteUrl || window.location.origin).replace(/\/$/, '')}/${slug}`;
 
 export function friendlyError(e) {
   const code = e?.code || '';

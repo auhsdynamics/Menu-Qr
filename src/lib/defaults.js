@@ -2,7 +2,7 @@
 // from the admin panel (Plans + Platform settings) and it is stored in Firestore.
 
 export const DEFAULT_SETTINGS = {
-  appName: 'AUHS-MENU',
+  appName: 'Menu-QR',
   tagline: 'Digital menus for restaurants and cafes',
   heroTitle: 'Your menu on every table, one scan away.',
   heroSubtitle:

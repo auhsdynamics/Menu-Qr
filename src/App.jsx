@@ -84,6 +84,7 @@ export default function App() {
         <Route path="/signup" element={<Signup />} />
         <Route path="/explore" element={<Explore />} />
         <Route path="/r/:slug" element={<PublicMenu />} />
+        <Route path="/:slug" element={<PublicMenu />} />
         <Route path="/track/:rid/:oid" element={<OrderTracker />} />
 
         <Route path="/app" element={<RequireClient><AppLayout /></RequireClient>}>

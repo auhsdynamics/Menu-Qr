@@ -68,7 +68,7 @@ export default function AppLayout() {
             </NavLink>
           ))}
         </nav>
-        <a href={`/r/${restaurant.slug}`} target="_blank" rel="noreferrer" className="mb-2 flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-white/70 hover:bg-white/10"><ExternalLink size={17} /> View my menu</a>
+        <a href={`/${restaurant.slug}`} target="_blank" rel="noreferrer" className="mb-2 flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-white/70 hover:bg-white/10"><ExternalLink size={17} /> View my menu</a>
         <button onClick={logout} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-white/50 hover:bg-white/10 hover:text-white"><LogOut size={17} /> Log out</button>
         <p className="mt-2 truncate px-3 text-xs text-white/30">{profile?.email}</p>
       </aside>
@@ -77,7 +77,7 @@ export default function AppLayout() {
         <Brand name={settings.appName} size={28} />
         <div className="flex items-center gap-2">
           <Badge tone="brand">{P.plan.name}</Badge>
-          <a href={`/r/${restaurant.slug}`} target="_blank" rel="noreferrer" aria-label="View my menu" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><ExternalLink size={18} /></a>
+          <a href={`/${restaurant.slug}`} target="_blank" rel="noreferrer" aria-label="View my menu" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><ExternalLink size={18} /></a>
           <button onClick={logout} aria-label="Log out" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><LogOut size={18} /></button>
         </div>
       </header>
@@ -98,7 +98,7 @@ export default function AppLayout() {
 
       <main className="mx-auto max-w-5xl px-4 py-6 pb-28 sm:px-6 lg:py-8 lg:pb-10"><Outlet /></main>
 
-      <MobileNav items={nav} extra={<><a href={`/r/${restaurant.slug}`} target="_blank" rel="noreferrer" className="btn-ghost"><ExternalLink size={16} /> View my menu</a><button onClick={logout} className="btn-ghost"><LogOut size={16} /> Log out</button></>} />
+      <MobileNav items={nav} extra={<><a href={`/${restaurant.slug}`} target="_blank" rel="noreferrer" className="btn-ghost"><ExternalLink size={16} /> View my menu</a><button onClick={logout} className="btn-ghost"><LogOut size={16} /> Log out</button></>} />
     </div>
   );
 }

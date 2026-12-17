@@ -54,7 +54,7 @@ export default function Hero3D() {
   const my = useMotionValue(0);
   const rotX = useSpring(useTransform(my, [-1, 1], [9, -9]), { stiffness: 110, damping: 16 });
   const rotY = useSpring(useTransform(mx, [-1, 1], [-14, 14]), { stiffness: 110, damping: 16 });
-  const url = typeof window !== 'undefined' ? `${window.location.origin}/r/dera-cafe` : 'https://example.com';
+  const url = typeof window !== 'undefined' ? `${window.location.origin}/dera-cafe` : 'https://example.com';
 
   const onMove = (e) => {
     if (!window.matchMedia?.('(hover: hover)').matches) return;
