@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { doc, updateDoc } from 'firebase/firestore';
-import { Lock, Moon, Sun } from 'lucide-react';
+import { Lock, Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { usePlatform } from '../../context/PlatformContext';
 import { useRestaurantPlan } from '../../context/useRestaurantPlan';
 import { Field, LockedNote, PageHeader, Spinner, Tabs, Toggle, useToast } from '../../components/ui';
-import { DAYS, defaultHours, orderTypesOf } from '../../lib/orders';
-import { cn, friendlyError, menuUrl } from '../../lib/utils';
+import { DAYS, defaultHours, orderTypesOf, orderWhatsAppMessage, orderWhatsAppUrl } from '../../lib/orders';
+import { cn, friendlyError, menuUrl, normalizePhone } from '../../lib/utils';
 
 export default function Settings() {
   const { restaurant: r, profile, resetPassword, user } = useAuth();
@@ -24,14 +24,28 @@ export default function Settings() {
     taxPercent: r.taxPercent ?? 0, servicePercent: r.servicePercent ?? 0, deliveryFee: r.deliveryFee ?? 0,
     freeDeliveryAbove: r.freeDeliveryAbove ?? 0, minOrder: r.minOrder ?? 0, prepTime: r.prepTime ?? 20,
     hoursEnabled: Boolean(r.hoursEnabled), hours: r.hours || defaultHours(),
+    waOnOrder: r.waOnOrder ?? P.has('whatsappOrder'),
+    waNumbers: Array.isArray(r.waNumbers) ? r.waNumbers : [],
+    waMessage: { items: true, bill: true, customer: true, address: true, note: true, link: true, ...(r.waMessage || {}) },
+    waDeliveryMode: r.waDeliveryMode || 'customer',
   }));
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
   const num = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value === '' ? '' : Number(e.target.value) }));
   const setHour = (day, k, v) => setF((s) => ({ ...s, hours: { ...s.hours, [day]: { ...s.hours[day], [k]: v } } }));
+  const addWaNumber = () => setF((s) => ({ ...s, waNumbers: [...s.waNumbers, { role: s.waNumbers.length ? 'Kitchen' : 'Owner', number: '' }].slice(0, 3) }));
+  const setWaNumber = (index, key, value) => setF((s) => ({ ...s, waNumbers: s.waNumbers.map((entry, i) => i === index ? { ...entry, [key]: value } : entry) }));
+  const waSample = {
+    number: '7ZMW', type: 'delivery', customerName: 'Ali', phone: '0300 1234567', address: 'House 14, Street 6, Karachi', note: 'Less spicy please', currency: f.currency || 'Rs.',
+    items: [{ qty: 1, name: 'Pizza', unitPrice: 1450, choices: [{ group: 'Options', options: ['Medium', 'Half Tikka', 'half Fajita', 'Stuffed crust', 'Extra cheese'] }] }, { qty: 2, name: 'Chicken Biryani', unitPrice: 650, choices: [{ group: 'Options', options: ['Full plate', 'Medium spicy'] }] }],
+    subtotal: 2750, discount: 275, couponCode: 'WELCOME10', service: 0, tax: 138, deliveryFee: 0, total: 2613,
+  };
+  const waTestNumber = f.waNumbers.find((entry) => normalizePhone(entry.number || '').length >= 10)?.number || r.phone;
 
   const save = async (e) => {
     e.preventDefault();
+    const invalidNumber = (f.waNumbers || []).find((entry) => entry.number && (normalizePhone(entry.number || '').length < 10 || normalizePhone(entry.number || '').length > 15));
+    if (invalidNumber) { toast.error(`Check the ${invalidNumber.role || 'receiver'} WhatsApp number.`); return; }
     setBusy(true);
     try {
       const n = (v) => Math.max(0, Number(v) || 0);
@@ -45,6 +59,10 @@ export default function Settings() {
         taxPercent: Math.min(100, n(f.taxPercent)), servicePercent: Math.min(100, n(f.servicePercent)), deliveryFee: n(f.deliveryFee),
         freeDeliveryAbove: n(f.freeDeliveryAbove), minOrder: n(f.minOrder), prepTime: Math.max(1, n(f.prepTime) || 20),
         hoursEnabled: f.hoursEnabled, hours: f.hours,
+        waOnOrder: P.has('whatsappOrder') && Boolean(f.waOnOrder),
+        waNumbers: (f.waNumbers || []).slice(0, 3).map((entry) => ({ role: String(entry.role || '').trim().slice(0, 40), number: normalizePhone(entry.number || '') })),
+        waMessage: f.waMessage,
+        waDeliveryMode: 'customer',
       });
       toast('Settings saved');
     } catch (err) { toast.error(friendlyError(err)); } finally { setBusy(false); }
@@ -60,7 +78,7 @@ export default function Settings() {
   return (
     <>
       <PageHeader title="Settings" subtitle="How your restaurant looks and takes orders." />
-      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ value: 'profile', label: 'Restaurant' }, { value: 'ordering', label: 'Ordering' }, { value: 'hours', label: 'Opening hours' }, { value: 'look', label: 'Look and language' }, { value: 'account', label: 'Account' }]} /></div>
+      <div className="mb-4"><Tabs value={tab} onChange={setTab} tabs={[{ value: 'profile', label: 'Restaurant' }, { value: 'ordering', label: 'Ordering' }, { value: 'alerts', label: 'Order alerts' }, { value: 'hours', label: 'Opening hours' }, { value: 'look', label: 'Look and language' }, { value: 'account', label: 'Account' }]} /></div>
 
       <form onSubmit={save} className="space-y-4">
         {tab === 'profile' && (
@@ -115,6 +133,27 @@ export default function Settings() {
               </div>
             </div>
           </>
+        )}
+
+        {tab === 'alerts' && (
+          !P.has('whatsappOrder') ? <div className="card p-5"><h2 className="font-display text-lg font-bold">WhatsApp order alerts</h2><p className="mt-2 text-sm text-slate-600">WhatsApp ordering is not included in your current plan.</p><Link to="/app/billing" className="btn-primary mt-4 inline-flex">See plans</Link></div> : <div className="space-y-4">
+            <section className="card p-5">
+              <label className="flex items-center justify-between gap-4"><span><span className="block font-display text-lg font-bold">Send every new order to my WhatsApp</span><span className="text-sm text-slate-500">Customers send the saved order details to a receiver after the order is saved.</span></span><Toggle checked={Boolean(f.waOnOrder)} onChange={(v) => setF({ ...f, waOnOrder: v })} label="Send every new order to my WhatsApp" /></label>
+              <div className={cn('mt-5 space-y-3', !f.waOnOrder && 'opacity-50')}>
+                <div className="flex items-center justify-between"><div><h3 className="font-semibold">Receiver numbers</h3><p className="text-xs text-slate-500">Up to 3 numbers. If empty, your primary restaurant number is used.</p></div><button type="button" className="btn-ghost btn-sm" disabled={!f.waOnOrder || f.waNumbers.length >= 3} onClick={addWaNumber}><Plus size={14} /> Add number</button></div>
+                {(f.waNumbers || []).map((entry, index) => {
+                  const normalized = normalizePhone(entry.number || '');
+                  const valid = normalized.length >= 10 && normalized.length <= 15;
+                  const invalid = Boolean(entry.number) && !valid;
+                  return <div key={index} className="grid items-start gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[150px_1fr_auto]"><input className="input" maxLength={40} aria-label="Receiver role" value={entry.role || ''} onChange={(e) => setWaNumber(index, 'role', e.target.value)} placeholder="Owner" /><div><input className={cn('input', invalid && 'border-red-400 focus:ring-red-300')} inputMode="tel" aria-label="WhatsApp number" value={entry.number || ''} onChange={(e) => setWaNumber(index, 'number', e.target.value)} placeholder="0300 1234567" />{valid ? <p className="mt-1 text-xs font-semibold text-emerald-700">✓ Valid number · {normalized}</p> : invalid ? <p className="mt-1 text-xs font-semibold text-red-600">Enter a valid phone number.</p> : <p className="mt-1 text-xs text-slate-500">Pakistan mobile numbers are converted to 92…</p>}</div><button type="button" aria-label="Remove receiver" className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-red-600" onClick={() => setF((s) => ({ ...s, waNumbers: s.waNumbers.filter((_, i) => i !== index) }))}><Trash2 size={17} /></button></div>;
+                })}
+                {!f.waNumbers.length && <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Using primary number: {r.phone || 'Add a number in Restaurant settings.'}</p>}
+              </div>
+            </section>
+            <section className="card p-5"><h3 className="font-display text-lg font-bold">Message contents</h3><p className="text-sm text-slate-500">Choose what is included in customer-sent order alerts.</p><div className="mt-3 grid gap-2 sm:grid-cols-2">{[['items','Items with options'],['bill','Full bill and total'],['customer','Customer name and phone'],['address','Table or delivery address'],['note','Customer note'],['link','Order page link']].map(([key,label]) => <label key={key} className="flex min-h-11 items-center justify-between rounded-xl bg-slate-50 px-3 text-sm font-semibold">{label}<Toggle checked={Boolean(f.waMessage[key])} onChange={(v) => setF((s) => ({ ...s, waMessage: { ...s.waMessage, [key]: v } }))} label={label} /></label>)}</div><p className="mt-3 text-xs text-slate-500">Language: English (Urdu message templates will be added later).</p></section>
+            <section className="card p-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-display text-lg font-bold">Delivery mode</h3><p className="text-sm text-slate-500">Customer sends · free</p></div><span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">Available</span></div><div className="mt-3 rounded-xl border border-dashed border-slate-300 p-3 opacity-60"><p className="font-semibold">Automatic · Needs setup</p><p className="mt-1 text-xs text-slate-500">Disabled. Requires WhatsApp Business Cloud API setup.</p></div></section>
+            <section className="card p-5"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-display text-lg font-bold">Message preview</h3><a className={cn('btn-ghost btn-sm', !waTestNumber && 'pointer-events-none opacity-50')} target="_blank" rel="noreferrer" href={orderWhatsAppUrl(waSample, r, { ...(f.waMessage || {}), number: waTestNumber, restaurantId: r.id, orderId: 'sample' })}>Send a test message</a></div><pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-xs leading-relaxed">{orderWhatsAppMessage(waSample, r, { ...(f.waMessage || {}), restaurantId: r.id, orderId: 'sample' })}</pre></section>
+          </div>
         )}
 
         {tab === 'hours' && (

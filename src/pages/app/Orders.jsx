@@ -6,8 +6,8 @@ import { db } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { useRestaurantPlan } from '../../context/useRestaurantPlan';
 import { Badge, Empty, Field, Modal, PageHeader, Spinner, Tabs, Toggle, useToast } from '../../components/ui';
-import { ORDER_STATUS, ORDER_TYPES, beep, downloadText, ordersToCsv } from '../../lib/orders';
-import { cn, fmtDate, formatPrice, friendlyError, toDate, waLink } from '../../lib/utils';
+import { ORDER_STATUS, ORDER_TYPES, beep, downloadText, itemChoicesText, orderWhatsAppUrl, ordersToCsv } from '../../lib/orders';
+import { cn, fmtDate, formatPrice, friendlyError, normalizePhone, toDate, waLink } from '../../lib/utils';
 
 const typeIcon = { dinein: Utensils, takeaway: ShoppingBag, delivery: Bike };
 
@@ -20,7 +20,7 @@ const ago = (ts) => {
   return m < 1 ? 'just now' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 };
 
-function OrderCard({ o, cur, onStatus, onCancel, onPrint, prep }) {
+function OrderCard({ o, cur, rest, onStatus, onCancel, onPrint, onResend, prep }) {
   const TI = typeIcon[o.type] || ShoppingBag;
   const mins = Math.floor((Date.now() - (toDate(o.createdAt)?.getTime() || Date.now())) / 60000);
   const late = (o.status === 'new' && mins >= 5) || (o.status === 'preparing' && mins >= (prep || 20) + 10);
@@ -36,7 +36,7 @@ function OrderCard({ o, cur, onStatus, onCancel, onPrint, prep }) {
       </div>
       <ul className="mt-3 space-y-1 text-sm">
         {(o.items || []).map((i, k) => (
-          <li key={k} className="flex gap-2"><span className="w-6 shrink-0 font-bold">{i.qty}x</span><span className="flex-1">{i.name}{i.variant && <span className="text-slate-500"> ({i.variant})</span>}</span></li>
+          <li key={k} className="flex gap-2"><span className="w-6 shrink-0 font-bold">{i.qty}x</span><span className="flex-1">{i.name}{itemChoicesText(i) && <span className="block text-xs text-slate-500">{itemChoicesText(i)}</span>}</span></li>
         ))}
       </ul>
       {o.note && <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900"><b>Note:</b> {o.note}</p>}
@@ -50,7 +50,8 @@ function OrderCard({ o, cur, onStatus, onCancel, onPrint, prep }) {
       <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
         <span className="font-display text-lg font-extrabold">{formatPrice(cur, o.total)}</span>
         <div className="flex items-center gap-1">
-          {o.phone && <a href={waLink(o.phone, `Hello ${o.customerName || ''}, about your order #${o.number}`)} target="_blank" rel="noreferrer" aria-label="WhatsApp customer" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><MessageCircle size={16} /></a>}
+          {o.phone && <a href={waLink(o.phone, `Your order #${o.number} is ready. Thank you for ordering from ${rest.name}!`)} target="_blank" rel="noreferrer" aria-label="WhatsApp customer" className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50"><MessageCircle size={16} /> WhatsApp customer</a>}
+          {Boolean(rest.waNumbers?.some((entry) => normalizePhone(entry.number || '').length >= 10) || rest.phone) && <button type="button" onClick={() => onResend(o)} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50"><MessageCircle size={16} /> Resend to WhatsApp</button>}
           <button aria-label="Print kitchen ticket" onClick={() => onPrint(o)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><Printer size={16} /></button>
         </div>
       </div>
@@ -114,6 +115,13 @@ export default function Orders() {
   const toggleAccepting = (v) => updateDoc(doc(db, 'restaurants', r.id), { acceptingOrders: v }).then(() => toast(v ? 'You are accepting orders' : 'Orders paused. Customers can still see the menu.')).catch((e) => toast.error(friendlyError(e)));
 
   const print = (o) => { setKot(o); setTimeout(() => window.print(), 150); };
+  const resendToWhatsApp = (o) => {
+    const tab = window.open('', '_blank');
+    const receiver = (r.waNumbers || []).find((entry) => normalizePhone(entry.number || '').length >= 10) || { number: r.phone };
+    const href = orderWhatsAppUrl(o, r, { ...(r.waMessage || {}), number: receiver.number, restaurantId: r.id, orderId: o.id });
+    if (tab && href) tab.location.href = href;
+    else if (href) window.open(href, '_blank', 'noopener,noreferrer');
+  };
 
   const board = useMemo(() => {
     const live = (orders || []).filter((o) => ['new', 'preparing', 'ready'].includes(o.status));
@@ -171,7 +179,7 @@ export default function Orders() {
                 <h2 className="mb-3 hidden items-center gap-2 font-display text-base font-bold lg:flex"><span className={cn('h-2.5 w-2.5 rounded-full', dot)} />{label}<span className="text-slate-400">{board[k].length}</span></h2>
                 <div className="space-y-3">
                   {board[k].length === 0 && <p className="rounded-xl border border-dashed border-slate-300 py-10 text-center text-sm text-slate-400">{k === 'new' ? 'Waiting for new orders...' : 'Nothing here'}</p>}
-                  {board[k].map((o) => <OrderCard key={o.id} o={o} cur={r.currency} prep={r.prepTime} onStatus={setStatusOf} onCancel={(x) => { setCancelFor(x); setReason(''); }} onPrint={print} />)}
+                  {board[k].map((o) => <OrderCard key={o.id} o={o} cur={r.currency} rest={r} prep={r.prepTime} onStatus={setStatusOf} onCancel={(x) => { setCancelFor(x); setReason(''); }} onPrint={print} onResend={resendToWhatsApp} />)}
                 </div>
               </section>
             ))}
@@ -192,12 +200,14 @@ export default function Orders() {
                   <div key={o.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1 basis-52">
                       <p className="font-semibold">#{o.number} <span className="font-normal text-slate-500">{ORDER_TYPES[o.type]}{o.table ? ` · T${o.table}` : ''}</span></p>
-                      <p className="truncate text-xs text-slate-500">{(o.items || []).map((i) => `${i.qty}x ${i.name}`).join(', ')}</p>
+                      <p className="truncate text-xs text-slate-500">{(o.items || []).map((i) => `${i.qty}x ${i.name}${itemChoicesText(i) ? ` (${itemChoicesText(i)})` : ''}`).join(', ')}</p>
                     </div>
                     <p className="w-28 text-xs text-slate-500">{fmtDate(o.createdAt)}<br />{o.customerName}</p>
                     {o.rating ? <span className="flex items-center gap-1 text-sm font-semibold text-amber-600"><Star size={14} fill="currentColor" />{o.rating}</span> : <span className="w-8" />}
                     <Badge tone={ORDER_STATUS[o.status].tone}>{ORDER_STATUS[o.status].label}</Badge>
                     <span className="w-24 text-right font-bold">{formatPrice(r.currency, o.total)}</span>
+                    {o.phone && <a href={waLink(o.phone, `Your order #${o.number} is ready. Thank you for ordering from ${r.name}!`)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1 rounded-lg px-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50"><MessageCircle size={15} /> WhatsApp customer</a>}
+                    {(r.waNumbers?.some((entry) => normalizePhone(entry.number || '').length >= 10) || r.phone) && <button type="button" onClick={() => resendToWhatsApp(o)} className="inline-flex h-10 items-center gap-1 rounded-lg px-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50"><MessageCircle size={15} /> Resend</button>}
                     <button aria-label="Print" onClick={() => print(o)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><Printer size={15} /></button>
                   </div>
                 ))}
@@ -225,7 +235,7 @@ export default function Orders() {
             {kot.customerName && <p>{kot.customerName} {kot.phone}</p>}
             {kot.address && <p>{kot.address}</p>}
             <hr />
-            {(kot.items || []).map((i, k) => <p key={k} style={{ fontSize: 15, fontWeight: 700 }}>{i.qty} x {i.name}{i.variant ? ` (${i.variant})` : ''}</p>)}
+            {(kot.items || []).map((i, k) => <p key={k} style={{ fontSize: 15, fontWeight: 700 }}>{i.qty} x {i.name}{itemChoicesText(i) ? ` (${itemChoicesText(i)})` : ''}</p>)}
             {kot.note && (<><hr /><p>NOTE: {kot.note}</p></>)}
             <hr />
             <p style={{ textAlign: 'right', fontWeight: 700 }}>TOTAL {formatPrice(r.currency, kot.total)}</p>

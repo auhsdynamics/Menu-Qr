@@ -103,12 +103,54 @@ export function buildSeed() {
   });
 
   /* ---- menu for Dera Cafe ---- */
-  const cats = [['burgers', 'Burgers', 'برگر', '🍔'], ['sides', 'Sides', 'سائیڈز', '🍟'], ['drinks', 'Drinks', 'مشروبات', '🥤']];
+  const cats = [['burgers', 'Burgers', 'برگر', '🍔'], ['sides', 'Sides', 'سائیڈز', '🍟'], ['drinks', 'Drinks', 'مشروبات', '🥤'], ['specials', 'Pizza, Biryani & Deals', 'خصوصی ڈشز', '🍕']];
   cats.forEach(([id, name, nameUr, emoji], i) => {
     d[`restaurants/demo-1/categories/${id}`] = { name, nameUr, emoji, order: i + 1, createdAt: ts(-30) };
   });
 
   const items = [
+        ['demo-pizza', 'specials', 'Signature Pizza', 'اسپیشل پیزا', 'Choose your size, flavour, crust and extras', 1100, {
+          optionGroups: [
+            { id: 'pizza-size', name: 'Size', nameUr: 'سائز', required: true, min: 1, max: 1, priceMode: 'absolute', options: [
+              { id: 'pizza-small', name: 'Small', nameUr: 'چھوٹا', price: 1100 },
+              { id: 'pizza-medium', name: 'Medium', nameUr: 'درمیانہ', price: 1450 },
+              { id: 'pizza-large', name: 'Large', nameUr: 'بڑا', price: 1850 },
+            ] },
+            { id: 'pizza-flavour', name: 'Flavour', nameUr: 'فلیور', required: true, min: 1, max: 1, priceMode: 'delta', halfAndHalf: true, options: [
+              { id: 'flavour-tikka', name: 'Tikka', nameUr: 'تکہ', price: 150 },
+              { id: 'flavour-fajita', name: 'Fajita', nameUr: 'فجیتا', price: 200 },
+              { id: 'flavour-cheese', name: 'Cheese Lover', nameUr: 'چیز لوور', price: 250 },
+            ] },
+            { id: 'pizza-crust', name: 'Crust', nameUr: 'کرسٹ', required: false, min: 0, max: 1, priceMode: 'delta', options: [
+              { id: 'crust-thin', name: 'Thin crust', nameUr: 'تھِن کرسٹ', price: 0 },
+              { id: 'crust-stuffed', name: 'Stuffed crust', nameUr: 'اسٹفڈ کرسٹ', price: 180 },
+            ] },
+            { id: 'pizza-extras', name: 'Extras', nameUr: 'اضافی چیزیں', required: false, min: 0, max: 0, priceMode: 'delta', options: [
+              { id: 'extra-cheese', name: 'Extra cheese', nameUr: 'اضافی چیز', price: 120 },
+              { id: 'extra-olives', name: 'Olives', nameUr: 'زیتون', price: 80 },
+            ] },
+          ],
+        }],
+        ['demo-biryani', 'specials', 'Chicken Biryani', 'چکن بریانی', 'Aromatic basmati rice with chicken', 420, {
+          optionGroups: [{ id: 'biryani-size', name: 'Portion', nameUr: 'پورشن', required: true, min: 1, max: 1, priceMode: 'absolute', options: [
+            { id: 'biryani-half', name: 'Half plate', nameUr: 'آدھی پلیٹ', price: 420 },
+            { id: 'biryani-full', name: 'Full plate', nameUr: 'فل پلیٹ', price: 760 },
+          ] }],
+        }],
+        ['demo-family-deal', 'specials', 'Family Deal', 'فیملی ڈیل', 'A feast for the whole family', 2490, {
+          isDeal: true,
+          dealSteps: [
+            { id: 'deal-side', title: 'Choose 1 side', required: true, min: 1, max: 1, options: [
+              { id: 'deal-fries', name: 'Masala fries', price: 0 },
+              { id: 'deal-rings', name: 'Onion rings', price: 50 },
+            ] },
+            { id: 'deal-drinks', title: 'Choose 2 drinks', required: true, min: 2, max: 2, options: [
+              { id: 'deal-cola', name: 'Cola', price: 0 },
+              { id: 'deal-lime', name: 'Fresh lime', price: 0 },
+              { id: 'deal-coffee', name: 'Cold coffee', price: 100 },
+            ] },
+          ],
+        }],
     ['zinger', 'burgers', 'Zinger Stack', 'زنگر اسٹیک', 'Crispy chicken, lettuce, house sauce', 690, { popular: true }],
     ['smash', 'burgers', 'Beef Smash Burger', 'بیف سمیش برگر', 'Two smashed patties, cheddar, pickles', 850, { variants: [{ name: 'Single', price: 850 }, { name: 'Double', price: 1190 }] }],
     ['cheese', 'burgers', 'Classic Cheese Burger', 'کلاسک چیز برگر', 'Grilled patty with melted cheese', 590, {}],

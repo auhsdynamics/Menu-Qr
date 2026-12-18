@@ -1,4 +1,4 @@
-import { toDate } from './utils';
+import { normalizePhone, toDate } from './utils.js';
 
 export const ORDER_STATUS = {
   new: { label: 'New', tone: 'blue' },
@@ -65,7 +65,7 @@ export function checkCoupon(c, subtotal, now = new Date()) {
 
 /* ---------- totals ---------- */
 export function calcTotals({ lines, rest, type, coupon }) {
-  const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  const subtotal = lines.reduce((s, l) => s + (Number(l.unitPrice ?? l.price) || 0) * l.qty, 0);
   const c = coupon ? checkCoupon(coupon, subtotal) : null;
   const discount = c?.ok ? c.discount : 0;
   const base = subtotal - discount;
@@ -74,6 +74,64 @@ export function calcTotals({ lines, rest, type, coupon }) {
   const free = Number(rest?.freeDeliveryAbove) || 0;
   const deliveryFee = type === 'delivery' && !(free > 0 && subtotal >= free) ? Number(rest?.deliveryFee) || 0 : 0;
   return { subtotal, discount, service, tax, deliveryFee, total: base + service + tax + deliveryFee, couponError: c && !c.ok ? c.error : '' };
+}
+
+export function itemChoicesText(item, separator = ' · ') {
+  const choices = Array.isArray(item?.choices) ? item.choices.flatMap((choice) => choice.options || []) : [];
+  return choices.length ? choices.join(separator) : (item?.variant || '');
+}
+
+export function orderWhatsAppMessage(order = {}, rest = {}, opts = {}) {
+  const options = { items: true, bill: true, customer: true, address: true, note: true, link: true, ...opts };
+  const currency = order.currency || rest.currency || 'Rs.';
+  const price = (value) => `${currency} ${Number(value || 0).toLocaleString('en-PK')}`;
+  const lines = [`*New order #${String(order.number || '').slice(0, 40)}*`];
+  const orderType = ORDER_TYPES[order.type] || order.type || '';
+  if (orderType) lines.push(`${orderType}${options.address && order.type === 'dinein' && order.table ? ` - Table ${String(order.table).slice(0, 80)}` : ''}`);
+  if (options.customer && order.customerName) lines.push(`Name: ${String(order.customerName).slice(0, 100)}`);
+  if (options.customer && order.phone) lines.push(`Phone: ${String(order.phone).slice(0, 50)}`);
+  if (options.address && order.type === 'delivery' && order.address) lines.push(`Address: ${String(order.address).slice(0, 140)}`);
+  const itemRows = options.items ? (order.items || []).map((item) => `${item.qty} x ${item.name}${itemChoicesText(item) ? ` (${itemChoicesText(item, ', ')})` : ''} - ${price((item.unitPrice ?? item.price) * item.qty)}`) : [];
+  const shortItemRows = itemRows.map((line) => line.length > 110 ? `${line.slice(0, 107)}…` : line);
+  const bill = [];
+  if (options.bill) {
+    bill.push(`Subtotal: ${price(order.subtotal)}`);
+    if (Number(order.discount) > 0) bill.push(`Discount${order.couponCode ? ` (${String(order.couponCode).slice(0, 40)})` : ''}: -${price(order.discount)}`);
+    if (Number(order.service) > 0) bill.push(`Service: ${price(order.service)}`);
+    if (Number(order.tax) > 0) bill.push(`Tax: ${price(order.tax)}`);
+    if (order.type === 'delivery') bill.push(`Delivery: ${price(order.deliveryFee)}`);
+    bill.push(`*Total: ${price(order.total)}*`);
+  }
+  const note = options.note && order.note ? `Note: ${String(order.note).slice(0, 140)}` : '';
+  let link = '';
+  if (options.link && opts.orderId && (opts.restaurantId || rest.id)) {
+    const origin = String(opts.origin || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/$/, '');
+    if (origin) link = `Order page: ${origin}/track/${opts.restaurantId || rest.id}/${opts.orderId}`;
+  }
+  const compose = (rows, shortened = false, includeNote = true) => [
+    ...lines,
+    ...(rows.length ? ['', '*Items*', ...rows, ...(shortened ? ['…more items omitted'] : [])] : []),
+    ...(bill.length ? ['', ...bill] : []),
+    ...(includeNote && note ? ['', note] : []),
+    ...(link ? [link] : []),
+  ].join('\n');
+  const message = compose(itemRows);
+  if (message.length <= 1500) return message;
+  let rows = shortItemRows;
+  let shortened = true;
+  let result = compose(rows, shortened);
+  while (result.length > 1500 && rows.length) {
+    rows = rows.slice(0, -1);
+    result = compose(rows, shortened);
+  }
+  if (result.length > 1500) result = compose(rows, shortened, false);
+  return result.length <= 1500 ? result : result.slice(0, 1500);
+}
+
+export function orderWhatsAppUrl(order, rest, opts = {}) {
+  const number = normalizePhone(opts.number || rest?.phone || '');
+  if (!number) return '';
+  return `https://wa.me/${number}?text=${encodeURIComponent(orderWhatsAppMessage(order, rest, opts))}`;
 }
 
 export const shortCode = () => {
@@ -87,7 +145,7 @@ export function ordersToCsv(orders) {
   const head = ['Order', 'Date', 'Type', 'Table', 'Customer', 'Phone', 'Items', 'Subtotal', 'Discount', 'Service', 'Tax', 'Delivery', 'Total', 'Status', 'Rating'];
   const rows = orders.map((o) => [
     o.number, toDate(o.createdAt)?.toLocaleString('en-GB') || '', ORDER_TYPES[o.type] || o.type, o.table || '', o.customerName, o.phone,
-    (o.items || []).map((i) => `${i.qty}x ${i.name}${i.variant ? ` (${i.variant})` : ''}`).join('; '),
+    (o.items || []).map((i) => `${i.qty}x ${i.name}${itemChoicesText(i) ? ` (${itemChoicesText(i)})` : ''}`).join('; '),
     o.subtotal, o.discount, o.service, o.tax, o.deliveryFee, o.total, o.status, o.rating || '',
   ]);
   return [head, ...rows].map((r) => r.map(esc).join(',')).join('\n');

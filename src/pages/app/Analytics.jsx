@@ -8,7 +8,7 @@ import { useRestaurantPlan } from '../../context/useRestaurantPlan';
 import { Empty, PageHeader, Spinner, StatCard, Tabs } from '../../components/ui';
 import { BarChart, Donut, HBar, HourStrip, compact } from '../../components/Charts';
 import Tilt from '../../components/Tilt';
-import { ORDER_TYPES } from '../../lib/orders';
+import { itemChoicesText, ORDER_TYPES } from '../../lib/orders';
 import { formatPrice, timeAgo, toDate } from '../../lib/utils';
 
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
@@ -46,7 +46,7 @@ export default function Analytics() {
       if (i !== undefined) { daily[i].value += o.total || 0; daily[i].orders += 1; }
       hours[d.getHours()] += 1;
       types[o.type] = (types[o.type] || 0) + 1;
-      (o.items || []).forEach((it) => { const k = it.name; items[k] = items[k] || { qty: 0, sales: 0 }; items[k].qty += it.qty; items[k].sales += it.qty * it.price; });
+      (o.items || []).forEach((it) => { const choices = itemChoicesText(it); const k = choices ? `${it.name} (${choices})` : it.name; items[k] = items[k] || { qty: 0, sales: 0 }; items[k].qty += it.qty; items[k].sales += it.qty * (it.unitPrice ?? it.price); });
     });
     const top = Object.entries(items).map(([label, v]) => ({ label, value: v.qty, sub: formatPrice(cur, v.sales) })).sort((a, b) => b.value - a.value).slice(0, 8);
     const rated = inRange.filter((o) => o.rating);
