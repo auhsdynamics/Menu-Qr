@@ -147,8 +147,13 @@ export function normalizePhone(v = '') {
 
 export const waLink = (phone, text) => `https://wa.me/${normalizePhone(phone)}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
 
-export const menuUrl = (slug, settings) =>
-  `${(settings?.siteUrl || window.location.origin).replace(/\/$/, '')}/${slug}`;
+export const menuUrl = (slug, settings) => {
+  const cleanSlug = slugify(slug || '');
+  let base = (settings?.siteUrl || '').trim().replace(/\/$/, '');
+  if (base && !/^https?:\/\//i.test(base)) base = `https://${base}`;
+  if (!base && typeof window !== 'undefined') base = window.location.origin;
+  return `${base}/${cleanSlug}`;
+};
 
 export function friendlyError(e) {
   const code = e?.code || '';

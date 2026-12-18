@@ -4,14 +4,17 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { Lock, Moon, Sun } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../context/AuthContext';
+import { usePlatform } from '../../context/PlatformContext';
 import { useRestaurantPlan } from '../../context/useRestaurantPlan';
 import { Field, LockedNote, PageHeader, Spinner, Tabs, Toggle, useToast } from '../../components/ui';
 import { DAYS, defaultHours, orderTypesOf } from '../../lib/orders';
-import { cn, friendlyError } from '../../lib/utils';
+import { cn, friendlyError, menuUrl } from '../../lib/utils';
 
 export default function Settings() {
   const { restaurant: r, profile, resetPassword, user } = useAuth();
+  const { settings } = usePlatform();
   const P = useRestaurantPlan(r);
+  const menuLink = r?.slug ? menuUrl(r.slug, settings) : '';
   const toast = useToast();
   const [tab, setTab] = useState('profile');
   const [f, setF] = useState(() => ({
@@ -78,7 +81,7 @@ export default function Settings() {
               <Field label="WhatsApp number" hint="Orders and customer calls use this number. Example: 03001234567."><input className="input" inputMode="tel" value={f.phone} onChange={set('phone')} /></Field>
               <Field label="Currency symbol"><input className="input" value={f.currency} onChange={set('currency')} maxLength={6} /></Field>
             </div>
-            <p className="mt-4 text-xs text-slate-500">Menu link: <span className="font-semibold">/{r.slug}</span>. It cannot be changed because your printed QR codes use it.</p>
+            <p className="mt-4 text-xs text-slate-500">Menu link: <a href={menuLink} target="_blank" rel="noreferrer" className="font-semibold text-brand hover:underline">{menuLink}</a>. This link is unique to {r.name}.</p>
           </div>
         )}
 

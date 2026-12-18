@@ -118,12 +118,12 @@ export default function Landing() {
         <div className="pointer-events-none absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full bg-brand/25 blur-[110px]" />
         <div className="pointer-events-none absolute -bottom-52 left-1/4 h-[420px] w-[420px] rounded-full bg-brand2/10 blur-[110px]" />
         <nav className="relative mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
-          <Brand name={settings.appName} light />
+          <Link to="/for-restaurants"><Brand name={settings.appName} light /></Link>
           <div className="hidden items-center gap-8 text-sm font-medium text-white/70 md:flex">
             <a href="#how" className="hover:text-white">How it works</a>
             <a href="#features" className="hover:text-white">Features</a>
             <a href="#pricing" className="hover:text-white">Pricing</a>
-            {settings.marketplaceEnabled !== false && <Link to="/explore" className="hover:text-white">Browse restaurants</Link>}
+            {settings.marketplaceEnabled !== false && <Link to="/" className="hover:text-white">Browse restaurants</Link>}
             <a href="#faq" className="hover:text-white">FAQ</a>
           </div>
           <div className="flex items-center gap-2">

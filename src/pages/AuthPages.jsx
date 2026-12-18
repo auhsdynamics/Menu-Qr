@@ -15,7 +15,7 @@ function Shell({ title, subtitle, children, footer }) {
     <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
       <aside className="relative hidden overflow-hidden bg-ink p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute -right-32 top-1/3 h-96 w-96 rounded-full bg-brand/30 blur-[100px]" />
-        <Link to="/"><Brand name={settings.appName} light /></Link>
+        <Link to="/for-restaurants"><Brand name={settings.appName} light /></Link>
         <div className="pointer-events-none absolute right-14 top-28 animate-floaty"><QrCube size={84} value={`${window.location.origin}/dera-cafe`} /></div>
         <div className="relative">
           <h2 className="font-display text-4xl font-extrabold leading-tight tracking-tight">{settings.tagline}</h2>
@@ -30,7 +30,7 @@ function Shell({ title, subtitle, children, footer }) {
 
       <main className="flex items-center justify-center bg-paper px-5 py-10">
         <div className="w-full max-w-md">
-          <Link to="/" className="mb-8 inline-block lg:hidden"><Brand name={settings.appName} /></Link>
+          <Link to="/for-restaurants" className="mb-8 inline-block lg:hidden"><Brand name={settings.appName} /></Link>
           <h1 className="font-display text-3xl font-extrabold tracking-tight">{title}</h1>
           <p className="mt-1.5 text-slate-500">{subtitle}</p>
           <div className="mt-7">{children}</div>

@@ -170,7 +170,7 @@ service cloud.firestore {
           && request.resource.data.total is number
           && request.resource.data.total >= 0
           && request.resource.data.keys().hasOnly(['number', 'type', 'table', 'customerName', 'phone', 'address', 'note', 'items',
-               'subtotal', 'discount', 'couponCode', 'service', 'tax', 'deliveryFee', 'total', 'currency', 'status', 'createdAt', 'updatedAt'])
+               'subtotal', 'discount', 'couponCode', 'service', 'tax', 'deliveryFee', 'total', 'currency', 'status', 'createdAt', 'updatedAt', 'source', 'paymentMethod'])
           && request.resource.data.createdAt == request.time;
 
         allow update: if isAdmin() || ownsRestaurant(rid)
@@ -191,10 +191,10 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.status == 'pending'
         && ownsRestaurant(request.resource.data.restaurantId)
-        // a payment screenshot is required (stored as a small compressed image, max about 900 KB)
+        // a live payment screenshot URL is required; the image itself stays off Firestore
         && request.resource.data.screenshot is string
-        && request.resource.data.screenshot.size() > 100
-        && request.resource.data.screenshot.size() < 900000;
+        && request.resource.data.screenshot.size() > 8
+        && request.resource.data.screenshot.size() < 2000;
       allow read: if isAdmin() || (signedIn() && resource.data.ownerId == request.auth.uid);
       allow update, delete: if isAdmin();
     }

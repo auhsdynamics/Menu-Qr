@@ -5,12 +5,12 @@ import { usePlatform } from './context/PlatformContext';
 import { isConfigured } from './lib/firebase';
 import { FullLoader } from './components/ui';
 import SetupNeeded from './pages/SetupNeeded';
-import Landing from './pages/Landing';
 import { Login, Signup } from './pages/AuthPages';
 
 const Explore = lazy(() => import('./pages/Explore'));
+const Landing = lazy(() => import('./pages/Landing'));
 const Marketplace = lazy(() => import('./pages/app/Marketplace'));
-const PublicMenu = lazy(() => import('./pages/PublicMenu'));
+const PublicMenu = lazy(() => import('./pages/PublicMenuComplete'));
 const AppLayout = lazy(() => import('./pages/app/AppLayout'));
 const Overview = lazy(() => import('./pages/app/Overview'));
 const Orders = lazy(() => import('./pages/app/Orders'));
@@ -79,10 +79,11 @@ export default function App() {
   return (
     <Suspense fallback={<FullLoader />}>
       <Routes>
-        <Route path="/" element={<Landing />} />
+        <Route path="/" element={<Explore />} />
+        <Route path="/for-restaurants" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
-        <Route path="/explore" element={<Explore />} />
+        <Route path="/explore" element={<Navigate to="/" replace />} />
         <Route path="/r/:slug" element={<PublicMenu />} />
         <Route path="/:slug" element={<PublicMenu />} />
         <Route path="/track/:rid/:oid" element={<OrderTracker />} />
