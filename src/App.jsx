@@ -10,7 +10,7 @@ import { Login, Signup } from './pages/AuthPages';
 const Explore = lazy(() => import('./pages/Explore'));
 const Landing = lazy(() => import('./pages/Landing'));
 const Marketplace = lazy(() => import('./pages/app/Marketplace'));
-const PublicMenu = lazy(() => import('./pages/PublicMenuComplete'));
+const PublicMenu = lazy(() => import('./pages/PublicMenuSafe'));
 const AppLayout = lazy(() => import('./pages/app/AppLayout'));
 const Overview = lazy(() => import('./pages/app/Overview'));
 const Orders = lazy(() => import('./pages/app/Orders'));
