@@ -13,7 +13,17 @@ import { cartLineKey, initialSelection, normalizeItem, priceLine, selectionChoic
 
 const byOrder = (a, b) => (a.order || 0) - (b.order || 0);
 const MINE_KEY = 'menuqr-my-orders';
+const ORDERS_KEY = 'menuqr-orders';
 const readMine = () => { try { return JSON.parse(localStorage.getItem(MINE_KEY) || '[]'); } catch { return []; } };
+const saveLocalOrder = (restaurantId, orderId, number) => {
+  const date = Date.now();
+  const entry = { restaurantId, orderId, number, date, rid: restaurantId, oid: orderId, at: date };
+  try {
+    localStorage.setItem(MINE_KEY, JSON.stringify([...readMine().slice(-9), { rid: restaurantId, oid: orderId, number, at: date }]));
+    const previous = JSON.parse(localStorage.getItem(ORDERS_KEY) || '[]');
+    localStorage.setItem(ORDERS_KEY, JSON.stringify([...previous, entry].slice(-10)));
+  } catch { /* order tracking still works from the confirmation link */ }
+};
 
 export default function PublicMenuSafe() {
   const { slug } = useParams();
@@ -253,7 +263,7 @@ export default function PublicMenuSafe() {
       const needsReceiverChoice = waEnabled && deliverWhatsApp(waTab, { ...data, id: ref.id }, ref.id, `/track/${rest.id}/${ref.id}`);
       updateDoc(doc(db, 'restaurants', rest.id), { orderCount: increment(1) }).catch(() => {});
       if (data.couponCode) updateDoc(doc(db, 'restaurants', rest.id, 'coupons', data.couponCode), { used: increment(1) }).catch(() => {});
-      try { localStorage.setItem(MINE_KEY, JSON.stringify([...readMine().slice(-9), { rid: rest.id, oid: ref.id, number, at: Date.now() }])); } catch {}
+      saveLocalOrder(rest.id, ref.id, number);
       setCart({}); setCartOpen(false); if (!needsReceiverChoice) nav(`/track/${rest.id}/${ref.id}`);
     } catch (e) { if (waTab && !waTab.closed) waTab.close(); console.error('Order placement failed:', e); setErr(`Could not place order: ${friendlyError(e)}`); } finally { setPlacing(false); }
   };
@@ -269,7 +279,7 @@ export default function PublicMenuSafe() {
       const ref = await addDoc(collection(db, 'restaurants', rest.id, 'orders'), data);
       deliverWhatsApp(waTab, { ...data, id: ref.id }, ref.id);
       updateDoc(doc(db, 'restaurants', rest.id), { orderCount: increment(1), orderClicks: increment(1) }).catch(() => {});
-      try { localStorage.setItem(MINE_KEY, JSON.stringify([...readMine().slice(-9), { rid: rest.id, oid: ref.id, number, at: Date.now() }])); } catch {}
+      saveLocalOrder(rest.id, ref.id, number);
       setCart({}); setCartOpen(false);
     } catch (e) { if (waTab && !waTab.closed) waTab.close(); console.error('WhatsApp order failed:', e); setErr(`Could not save the order: ${friendlyError(e)}`); } finally { setPlacing(false); }
   };

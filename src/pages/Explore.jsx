@@ -1,190 +1,168 @@
 import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { collection, doc, increment, limit, query, updateDoc, where, onSnapshot } from 'firebase/firestore';
-import { ArrowRight, Bike, Check, Clock3, Heart, MapPin, Menu, Search, Star, UtensilsCrossed, X, Navigation, ClipboardList, ShoppingBag } from 'lucide-react';
+import { collection, doc, increment, limit, onSnapshot, query, updateDoc, where } from 'firebase/firestore';
+import { Bike, Heart, MapPin, Moon, Search, SlidersHorizontal, Sun, UtensilsCrossed, LayoutGrid, Rows3 } from 'lucide-react';
 import { db } from '../lib/firebase';
 import { usePlatform } from '../context/PlatformContext';
-import { Brand, CompanyLockup } from '../components/ui';
-import { listingStatus, rankRestaurants, ratingOf } from '../lib/marketplace';
+import { Brand, Modal } from '../components/ui';
+import { listingStatus, rankRestaurants, ratingOf, fairRating } from '../lib/marketplace';
 import { openStatus, orderTypesOf } from '../lib/orders';
 import { cn, formatPrice } from '../lib/utils';
 
 const FAV_KEY = 'menuqr-favs';
+const THEME_KEY = 'menuqr-theme';
+const ORDERS_KEY = 'menuqr-orders';
 const readFavs = () => { try { return JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); } catch { return []; } };
-const EMOJI = { BBQ: '🍖', Biryani: '🍛', Karahi: '🍲', 'Fast food': '🍟', Burgers: '🍔', Pizza: '🍕', Chinese: '🥡', Cafe: '☕', Desserts: '🍰', Beverages: '🥤', Breakfast: '🍳', Seafood: '🦐' };
-const emojiFor = (r) => EMOJI[r.cuisines?.[0]] || '🍽️';
-const hue = (str = '') => [...str].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
-const banners = [
-  { emoji: '🚴', eyebrow: 'A little extra', title: 'Free delivery picks', detail: 'Good food, delivered for less.', tone: 'from-[#e4572e] to-[#f28a43]' },
-  { emoji: '✨', eyebrow: 'Made for you', title: 'Find a new favourite', detail: 'Discover local kitchens nearby.', tone: 'from-[#0e2a28] to-[#1a5650]' },
-  { emoji: '🍽️', eyebrow: 'Order direct', title: 'Your city, your table', detail: 'Every order goes to the restaurant.', tone: 'from-[#bf6a20] to-[#eaa43c]' },
-];
+const readOrders = () => { try { const saved = JSON.parse(localStorage.getItem(ORDERS_KEY) || 'null'); if (saved) return saved.slice(-10); const legacy = JSON.parse(localStorage.getItem('menuqr-my-orders') || '[]'); return legacy.slice(-10).map((o) => ({ restaurantId: o.restaurantId || o.rid, orderId: o.orderId || o.oid, number: o.number, date: o.date || o.at })); } catch { return []; } };
+const MarketplaceMap = lazy(() => import('../components/MarketplaceMap'));
+const distanceKm = (a, b) => { const rad = (n) => n * Math.PI / 180; const dLat = rad(b.lat - a[0]), dLng = rad(b.lng - a[1]); const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2; return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)); };
+const CUISINE_EMOJI = { BBQ: '🍖', Biryani: '🍛', Karahi: '🍲', 'Fast food': '🍟', Burgers: '🍔', Pizza: '🍕', Chinese: '🥡', Cafe: '☕', Desserts: '🍰', Beverages: '🥤', Breakfast: '🍳', Seafood: '🦐' };
+const STORIES = [{ label: 'Deals', emoji: '🏷️', key: 'free' }, { label: 'New', emoji: '✨', key: 'new' }, { label: 'Free delivery', emoji: '🛵', key: 'free' }, { label: 'Top rated', emoji: '⭐', key: 'top' }];
+const localTheme = () => { try { const saved = localStorage.getItem(THEME_KEY); if (saved) return saved; } catch { /* browser storage may be disabled */ } return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; };
 
-function Cover({ r, className = '', alt = '' }) {
-  if (r.coverImage) return <img src={r.coverImage} alt={alt || `${r.name} cover`} className={cn('object-cover', className)} loading="lazy" />;
-  const h = hue(r.name);
-  return <div className={cn('relative grid place-items-center overflow-hidden', className)} style={{ background: `linear-gradient(135deg, hsl(${h} 70% 46%), hsl(${(h + 40) % 360} 75% 34%))` }} aria-label={`${r.name} cover`}><span className="select-none text-6xl drop-shadow-lg" aria-hidden="true">{emojiFor(r)}</span><span className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-white/15 blur-xl" /></div>;
+function Cover({ restaurant }) {
+  if (restaurant.coverImage) return <img src={restaurant.coverImage} alt={`${restaurant.name} restaurant`} loading="lazy" className="absolute inset-0 h-full w-full bg-[linear-gradient(135deg,#d99b69,#5c776e)] object-cover" />;
+  const hue = [...(restaurant.name || '')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 20);
+  return <div className="absolute inset-0 grid place-items-center" style={{ background: `linear-gradient(135deg,hsl(${hue} 63% 46%),hsl(${(hue + 38) % 360} 60% 28%))` }}><span className="text-6xl" aria-hidden="true">{CUISINE_EMOJI[restaurant.cuisines?.[0]] || '🍽️'}</span></div>;
 }
 
-function RestaurantCard({ r, fav, onFav, onOpen, currency, compact = false }) {
-  const hours = openStatus(r);
-  const rating = ratingOf(r);
-  const delivery = orderTypesOf(r).delivery;
-  const free = delivery && Number(r.deliveryFee) === 0;
-  return (
-    <article className={cn('group relative h-full overflow-hidden rounded-[22px] border border-[#eae4d8] bg-white shadow-[0_5px_18px_rgba(15,31,30,.05)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_16px_32px_rgba(15,31,30,.13)] motion-reduce:transform-none motion-reduce:transition-none', !hours.open && 'saturate-[.78]')}>
-      <button type="button" onClick={() => onOpen(r)} aria-label={`Open ${r.name}`} className="block w-full text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#e4572e]/30">
-        <div className="relative overflow-hidden">
-          <Cover r={r} alt={`${r.name} restaurant`} className={cn('w-full object-cover', compact ? 'h-36' : 'h-48 sm:h-44')} />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/10" />
-          {r.featured && <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-extrabold text-[#0f1f1e] shadow-sm">✦ Featured</span>}
-          <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-xs font-bold text-white backdrop-blur"><Clock3 size={13} />{r.prepTime ? `${r.prepTime} min` : 'Time varies'}</span>
-        </div>
-        <div className="p-4">
-          <div className="flex items-start justify-between gap-2">
-            <h3 className="min-w-0 truncate text-[17px] font-extrabold leading-tight tracking-[-.02em] text-[#0f1f1e]">{r.name}</h3>
-            {r.ratingCount > 0 && <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#fff2c8] px-2 py-1 text-xs font-extrabold text-[#8a5b00]"><Star size={12} fill="currentColor" />{rating.toFixed(1)}</span>}
-          </div>
-          <p className="mt-1.5 truncate text-[13px] text-[#667775]">{(r.cuisines || []).join(' · ') || r.description || 'Restaurant'}{r.area ? ` · ${r.area}` : ''}</p>
-          <div className="mt-4 flex items-center gap-2 border-t border-[#f0ece4] pt-3 text-[11px] font-bold">
-            {delivery && r.deliveryFee != null && <span className={cn('inline-flex items-center gap-1', free ? 'text-[#0a9d5c]' : 'text-[#667775]')}><Bike size={13} />{free ? 'Free delivery' : formatPrice(currency, r.deliveryFee)}</span>}
-            <span className={cn('ml-auto inline-flex items-center gap-1', hours.open ? 'text-[#0a9d5c]' : 'text-[#8a9290]')}><span className="h-1.5 w-1.5 rounded-full bg-current" />{hours.enabled ? (hours.open ? 'Open' : 'Closed') : 'Open'}</span>
-            {r.ratingCount > 0 && <span className="text-[#8a9290]">{r.ratingCount} ratings</span>}
-          </div>
-        </div>
-      </button>
-      <button type="button" onClick={() => onFav(r.id)} aria-label={fav ? `Remove ${r.name} from favourites` : `Add ${r.name} to favourites`} className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full border border-white/30 bg-white/75 text-[#0f1f1e] shadow-sm backdrop-blur transition hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#e4572e]/40"><Heart size={18} className={fav ? 'fill-[#e4572e] text-[#e4572e]' : ''} /></button>
-    </article>
-  );
+function PhotoCard({ restaurant: r, fav, onFav, onOpen, currency, distance }) {
+  const hours = openStatus(r), delivery = orderTypesOf(r).delivery;
+  const created = r.createdAt?.toDate?.() || (r.createdAt ? new Date(r.createdAt) : null);
+  const isNew = created && !Number.isNaN(created.getTime()) && Date.now() - created.getTime() < 14 * 86400000;
+  const Pill = ({ children, className = '' }) => <span className={cn('rounded-full bg-black/35 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md', className)}>{children}</span>;
+  return <article className={cn('group relative h-[196px] overflow-hidden rounded-[26px] bg-[var(--market-card)] shadow-[0_6px_24px_rgba(20,30,25,.10)] transition-transform duration-200 active:scale-[.98] motion-reduce:transition-none lg:aspect-[4/3] lg:h-auto', !hours.open && 'saturate-[.82]')}>
+    <button onClick={() => onOpen(r)} className="absolute inset-0 h-full w-full text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#ff7a45]" aria-label={`View ${r.name}`}><Cover restaurant={r} /><span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-black/15" />
+      {(r.featured || isNew) && <span className="absolute left-3 top-3 rounded-full bg-white/20 px-3 py-1.5 text-[11px] font-bold text-white backdrop-blur-md">{r.featured ? '★ Featured' : 'New'}</span>}
+      <div className="absolute inset-x-3 bottom-3"><h3 className="truncate text-[18px] font-bold leading-tight text-white">{r.name}</h3><div className="mt-2 flex items-center gap-1.5 overflow-hidden">
+        {(r.ratingCount > 0) && <Pill>★ {fairRating(r).toFixed(1)}</Pill>}
+        {r.prepTime && <Pill>{r.prepTime} min</Pill>}
+        {distance != null && <Pill>{distance.toFixed(1)} km</Pill>}
+        {delivery && r.deliveryFee != null && <Pill className={Number(r.deliveryFee) === 0 ? '!bg-[#0a9d5c]/90' : ''}>{Number(r.deliveryFee) === 0 ? 'Free delivery' : formatPrice(currency, r.deliveryFee)}</Pill>}
+        <Pill className={cn('ml-auto shrink-0', hours.open ? '!bg-[#0a9d5c]/90' : '!bg-black/45')}>{hours.open ? '● Open' : 'Closed'}</Pill>
+      </div></div>
+    </button>
+    <button type="button" onClick={() => onFav(r.id)} aria-label={fav ? `Remove ${r.name} from saved` : `Save ${r.name}`} className="absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-black/30 text-white backdrop-blur-md hover:bg-black/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"><Heart size={19} className={fav ? 'fill-[#ff7a45] text-[#ff7a45]' : ''} /></button>
+  </article>;
 }
 
-function SkeletonCard() { return <div className="animate-pulse overflow-hidden rounded-[22px] border border-[#eae4d8] bg-white"><div className="h-48 bg-[#eee9df] sm:h-44" /><div className="space-y-3 p-4"><div className="h-4 w-2/3 rounded bg-[#eee9df]" /><div className="h-3 w-4/5 rounded bg-[#f3f0e9]" /><div className="mt-5 h-4 rounded bg-[#f3f0e9]" /></div></div>; }
+function CompactCard({ r, fav, onFav, onOpen, currency, distance }) {
+  const hours = openStatus(r), delivery = orderTypesOf(r).delivery;
+  return <article className="flex min-h-[92px] items-center gap-3 rounded-[20px] border border-[var(--market-line)] bg-[var(--market-card)] p-2.5 shadow-sm">
+    <button onClick={() => onOpen(r)} aria-label={`View ${r.name}`} className="relative h-[70px] w-[70px] shrink-0 overflow-hidden rounded-[15px]"><Cover restaurant={r} /></button>
+    <button onClick={() => onOpen(r)} className="min-w-0 flex-1 text-left"><h3 className="truncate text-[15px] font-bold">{r.name}</h3><p className="mt-1 truncate text-xs text-[var(--market-muted)]">{(r.cuisines || []).join(' · ') || r.area || 'Restaurant'}</p><p className="mt-1.5 text-[11px] font-semibold"><span className="text-amber-500">★ {fairRating(r).toFixed(1)}</span><span className="mx-1.5 text-[var(--market-muted)]">·</span>{r.prepTime ? `${r.prepTime} min` : 'Time varies'}{delivery && r.deliveryFee != null ? ` · ${Number(r.deliveryFee) === 0 ? 'Free delivery' : formatPrice(currency, r.deliveryFee)}` : ''}{distance != null ? ` · ${distance.toFixed(1)} km` : ''}</p></button>
+    <div className="flex flex-col items-end gap-1"><button type="button" onClick={() => onFav(r.id)} aria-label={fav ? `Remove ${r.name} from saved` : `Save ${r.name}`} className="grid h-11 w-11 place-items-center rounded-full hover:bg-[var(--market-line)]"><Heart size={18} className={fav ? 'fill-[#e4572e] text-[#e4572e]' : ''} /></button><span className={cn('text-[10px] font-bold', hours.open ? 'text-[#0a9d5c]' : 'text-[var(--market-muted)]')}>{hours.open ? '● Open' : 'Closed'}</span></div>
+  </article>;
+}
+
+function Skeleton() { return <div className="h-[196px] animate-pulse rounded-[26px] bg-[linear-gradient(110deg,var(--market-line),var(--market-card),var(--market-line))]" aria-label="Loading restaurant" />; }
 
 export default function Explore() {
   const { settings, getPlan } = usePlatform();
   const nav = useNavigate();
-  const [rows, setRows] = useState(null);
-  const [q, setQ] = useState('');
-  const [cuisine, setCuisine] = useState('');
-  const [city, setCity] = useState('');
-  const [sort, setSort] = useState('recommended');
-  const [only, setOnly] = useState({ open: false, delivery: false, top: false, free: false, favs: false });
+  const [rows, setRows] = useState(null), [error, setError] = useState(false), [retry, setRetry] = useState(0);
+  const [q, setQ] = useState(''), [cuisine, setCuisine] = useState(''), [city, setCity] = useState('');
+  const [only, setOnly] = useState({ open: false, delivery: false, top: false, free: false, favs: false, fresh: false });
   const [favs, setFavs] = useState(readFavs);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [trackOpen, setTrackOpen] = useState(false);
-  const [trackCode, setTrackCode] = useState('');
+  const [theme, setTheme] = useState(localTheme);
+  const [trackOpen, setTrackOpen] = useState(false), [trackCode, setTrackCode] = useState('');
+  const [filterOpen, setFilterOpen] = useState(false), [filterCuisines, setFilterCuisines] = useState([]), [area, setArea] = useState('');
+  const [sort, setSort] = useState('recommended'), [layout, setLayout] = useState(() => { try { return localStorage.getItem('menuqr-layout') || 'cards'; } catch { return 'cards'; } });
+  const [orders, setOrders] = useState(readOrders);
+  const [view, setView] = useState('list'), [userLocation, setUserLocation] = useState(null), [mapBounds, setMapBounds] = useState(null), [visibleLimit, setVisibleLimit] = useState(60);
 
   useEffect(() => {
     const qy = query(collection(db, 'restaurants'), where('marketplaceOn', '==', true), limit(120));
-    return onSnapshot(qy, (s) => setRows(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => setRows([]));
-  }, []);
+    return onSnapshot(qy, (snap) => { setRows(snap.docs.map((d) => ({ id: d.id, ...d.data() }))); setError(false); }, () => { setRows([]); setError(true); });
+  }, [retry]);
+  useEffect(() => { try { localStorage.setItem(THEME_KEY, theme); } catch { /* ignore */ } }, [theme]);
+  useEffect(() => {
+    const title = `Explore restaurants | ${settings.appName}`;
+    const description = `Discover local restaurants, explore cuisines, and browse menus on ${settings.appName}.`;
+    document.title = title;
+    const setMeta = (selector, attrs, content) => { let node = document.head.querySelector(selector); if (!node) { node = document.createElement('meta'); Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value)); document.head.appendChild(node); } node.content = content; };
+    setMeta('meta[name="description"]', { name: 'description' }, description);
+    setMeta('meta[property="og:title"]', { property: 'og:title' }, title);
+    setMeta('meta[property="og:description"]', { property: 'og:description' }, description);
+    setMeta('meta[property="og:type"]', { property: 'og:type' }, 'website');
+    setMeta('meta[property="og:url"]', { property: 'og:url' }, window.location.href);
+    return () => { document.title = settings.appName; };
+  }, [settings.appName]);
 
-  const toggleFav = (id) => setFavs((f) => {
-    const n = f.includes(id) ? f.filter((x) => x !== id) : [...f, id];
-    try { localStorage.setItem(FAV_KEY, JSON.stringify(n)); } catch { /* ignore */ }
-    return n;
-  });
-
+  const toggleFav = (id) => setFavs((current) => { const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id]; try { localStorage.setItem(FAV_KEY, JSON.stringify(next)); } catch { /* ignore */ } return next; });
   const listed = useMemo(() => (rows || []).filter((r) => listingStatus(r, settings, getPlan).listed), [rows, settings, getPlan]);
   const cities = useMemo(() => [...new Set(listed.map((r) => r.city).filter(Boolean))].sort(), [listed]);
-  const cuisines = useMemo(() => {
-    const used = new Set(listed.flatMap((r) => r.cuisines || []));
-    return (settings.cuisines || []).filter((c) => used.has(c));
-  }, [listed, settings.cuisines]);
+  const areas = useMemo(() => [...new Set(listed.map((r) => r.area).filter(Boolean))].sort(), [listed]);
+  const cuisines = useMemo(() => { const used = new Set(listed.flatMap((r) => r.cuisines || [])); return (settings.cuisines || []).filter((c) => used.has(c)); }, [listed, settings.cuisines]);
   const shown = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const f = listed.filter((r) => {
+    const filtered = listed.filter((r) => {
       if (term && !`${r.name} ${(r.cuisines || []).join(' ')} ${r.area || ''} ${r.city || ''} ${r.description || ''}`.toLowerCase().includes(term)) return false;
       if (cuisine && !(r.cuisines || []).includes(cuisine)) return false;
+      if (filterCuisines.length && !filterCuisines.some((c) => (r.cuisines || []).includes(c))) return false;
+      if (area && r.area !== area) return false;
       if (city && r.city !== city) return false;
       if (only.open && !openStatus(r).open) return false;
       if (only.delivery && !orderTypesOf(r).delivery) return false;
       if (only.top && ratingOf(r) < 4) return false;
       if (only.free && (!orderTypesOf(r).delivery || Number(r.deliveryFee) !== 0)) return false;
       if (only.favs && !favs.includes(r.id)) return false;
+      if (only.fresh) { const date = r.createdAt?.toDate?.() || new Date(r.createdAt || 0); if (!date || Date.now() - date.getTime() > 14 * 86400000) return false; }
       return true;
     });
-    return rankRestaurants(f, getPlan, sort);
-  }, [listed, q, cuisine, city, only, favs, sort, getPlan]);
-  const filtering = Boolean(q || cuisine || city || only.open || only.delivery || only.top || only.free || only.favs);
-  const featured = useMemo(() => shown.filter((r) => r.featured).slice(0, 4), [shown]);
-  const openNow = useMemo(() => listed.filter((r) => openStatus(r).open && (!city || city === r.city)), [listed, city]);
-  const averageRating = useMemo(() => { const rated = listed.filter((r) => r.ratingCount > 0); return rated.length ? (rated.reduce((sum, r) => sum + ratingOf(r), 0) / rated.length).toFixed(1) : null; }, [listed]);
-  const averageTime = useMemo(() => { const timed = listed.filter((r) => Number(r.prepTime) > 0); return timed.length ? Math.round(timed.reduce((sum, r) => sum + Number(r.prepTime), 0) / timed.length) : null; }, [listed]);
-  const collage = useMemo(() => [...listed].sort((a, b) => ratingOf(b) - ratingOf(a)).slice(0, 3), [listed]);
-  const topRated = collage[0];
+    const ranked = rankRestaurants(filtered, getPlan, sort);
+    return userLocation ? ranked.sort((a, b) => {
+      const da = Number.isFinite(a.lat) && Number.isFinite(a.lng) ? distanceKm(userLocation, a) : Number.POSITIVE_INFINITY;
+      const db = Number.isFinite(b.lat) && Number.isFinite(b.lng) ? distanceKm(userLocation, b) : Number.POSITIVE_INFINITY;
+      return da - db;
+    }) : ranked;
+  }, [listed, q, cuisine, filterCuisines, area, city, only, favs, sort, getPlan, userLocation]);
+  const filtering = Boolean(q || cuisine || filterCuisines.length || area || city || Object.values(only).some(Boolean));
+  const activeCount = Number(Boolean(q)) + Number(Boolean(city)) + Number(Boolean(cuisine)) + Number(Boolean(area)) + filterCuisines.length + Object.values(only).filter(Boolean).length;
+  const mapRows = useMemo(() => {
+    let located = shown.filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng) && Math.abs(r.lat) <= 90 && Math.abs(r.lng) <= 180);
+    if (mapBounds) located = located.filter((r) => r.lat >= mapBounds[0][0] && r.lat <= mapBounds[1][0] && r.lng >= mapBounds[0][1] && r.lng <= mapBounds[1][1]);
+    return userLocation ? [...located].sort((a, b) => distanceKm(userLocation, a) - distanceKm(userLocation, b)) : located;
+  }, [shown, userLocation, mapBounds]);
+  const visibleRows = shown.slice(0, visibleLimit);
+  useEffect(() => { setVisibleLimit(60); }, [q, cuisine, filterCuisines, area, city, only, sort]);
+  const open = (r) => { updateDoc(doc(db, 'restaurants', r.id), { mpClicks: increment(1) }).catch(() => {}); nav(`/r/${r.slug}?src=explore`); };
+  const clear = () => { setQ(''); setCuisine(''); setFilterCuisines([]); setArea(''); setCity(''); setOnly({ open: false, delivery: false, top: false, free: false, favs: false, fresh: false }); setSort('recommended'); };
+  const toggle = (key) => setOnly((state) => ({ ...state, [key]: !state[key] }));
+  const track = (e) => { e.preventDefault(); const parts = trackCode.trim().replace(/^#/, '').split(/[/:\s]+/).filter(Boolean); if (parts.length >= 2) nav(`/track/${parts[0]}/${parts[1]}`); };
+  const chip = (label, active, onClick) => <button type="button" key={label} onClick={onClick} aria-pressed={active} className={cn('min-h-11 shrink-0 rounded-full border px-4 text-[12px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4572e]', active ? 'border-[#e4572e] bg-[#e4572e] text-white' : 'border-[var(--market-line)] bg-[var(--market-card)] text-[var(--market-ink)]')}>{label}</button>;
 
-  const open = (r) => {
-    updateDoc(doc(db, 'restaurants', r.id), { mpClicks: increment(1) }).catch(() => {});
-    nav(`/${r.slug}?src=explore`);
-  };
-  const clearAll = () => { setQ(''); setCuisine(''); setCity(''); setOnly({ open: false, delivery: false, top: false, free: false, favs: false }); };
-  const toggleOnly = (key) => setOnly((o) => ({ ...o, [key]: !o[key] }));
-  const submitTrack = (e) => {
-    e.preventDefault();
-    const parts = trackCode.trim().replace(/^#/, '').split(/[/:\s]+/).filter(Boolean);
-    if (parts.length >= 2) nav(`/track/${parts[0]}/${parts[1]}`);
-  };
-  const Chip = ({ active, onClick, children }) => <button type="button" onClick={onClick} aria-pressed={active} className={cn('min-h-11 shrink-0 rounded-full border px-4 text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#e4572e]/25 motion-reduce:transition-none', active ? 'border-[#0f1f1e] bg-[#0f1f1e] text-white' : 'border-[#eae4d8] bg-white text-[#465653] hover:border-[#cfc6b8]')}>{children}</button>;
+  return <div className="marketplace min-h-screen bg-[var(--market-bg)] pb-28 text-[var(--market-ink)] transition-colors lg:pb-8" data-theme={theme}>
+    <header className="sticky top-0 z-30 border-b border-[var(--market-line)] bg-[var(--market-bg)]/90 backdrop-blur-xl"><nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6" aria-label="Marketplace">
+      <Link to="/" aria-label={`${settings.appName} Explore`}><Brand name={settings.appName} size={27} /></Link>
+      <label className="flex min-h-11 max-w-[44vw] items-center gap-1.5 rounded-full border border-[var(--market-line)] bg-[var(--market-card)] px-3 text-xs font-semibold"><MapPin size={15} className="shrink-0 text-[#e4572e]" /><select value={city} onChange={(e) => setCity(e.target.value)} aria-label="Choose city" className="max-w-28 truncate bg-transparent text-[var(--market-ink)] outline-none"><option value="">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}</select></label>
+      <div className="flex items-center gap-1"><button onClick={() => { setOnly((s) => ({ ...s, favs: !s.favs })); document.getElementById('restaurants')?.scrollIntoView({ behavior: 'smooth' }); }} className="grid h-11 w-11 place-items-center rounded-full hover:bg-[var(--market-line)]" aria-label="Show saved restaurants"><Heart size={19} /></button><button onClick={() => setTheme((t) => t === 'dark' ? 'light' : 'dark')} className="grid h-11 w-11 place-items-center rounded-full hover:bg-[var(--market-line)]" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>{theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}</button></div>
+    </nav></header>
 
-  return (
-    <div className="min-h-screen bg-[#fbf8f3] pb-24 text-[#0f1f1e] md:pb-0">
-      <header className="sticky top-0 z-40 border-b border-[#eae4d8]/80 bg-[#fbf8f3]/90 backdrop-blur-xl">
-        <nav className="mx-auto flex h-[68px] max-w-[1440px] items-center justify-between px-4 sm:px-8 lg:px-16" aria-label="Main navigation">
-          <Link to="/" aria-label={`${settings.appName} Explore`}><Brand name={settings.appName} /></Link>
-          <label className="hidden min-h-11 items-center gap-2 rounded-full border border-[#eae4d8] bg-white px-4 text-sm font-semibold text-[#465653] md:flex"><MapPin size={16} className="text-[#0a9d5c]" /><select value={city} onChange={(e) => setCity(e.target.value)} aria-label="Choose city" className="max-w-36 bg-transparent outline-none"><option value="">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}</select></label>
-          <div className="hidden items-center gap-6 lg:flex"><a className="text-sm font-semibold text-[#667775] hover:text-[#0f1f1e]" href="#how-it-works">How it works</a><button onClick={() => { setOnly((o) => ({ ...o, favs: !o.favs })); document.getElementById('restaurants')?.scrollIntoView({ behavior: 'smooth' }); }} className="text-sm font-semibold text-[#667775] hover:text-[#0f1f1e]">Favourites</button><button onClick={() => setTrackOpen(true)} className="text-sm font-semibold text-[#667775] hover:text-[#0f1f1e]">Track order</button><Link to="/for-restaurants" className="inline-flex min-h-11 items-center rounded-[13px] border border-[#eae4d8] bg-white px-4 text-sm font-bold hover:bg-[#f5f0e7]">For restaurants</Link><Link to="/login" className="inline-flex min-h-11 items-center rounded-[13px] bg-gradient-to-r from-[#e4572e] to-[#ff7a45] px-5 text-sm font-extrabold text-white shadow-[0_6px_14px_rgba(228,87,46,.2)]">Log in</Link></div>
-          <button type="button" onClick={() => setMenuOpen((v) => !v)} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} className="grid h-11 w-11 place-items-center rounded-xl border border-[#eae4d8] bg-white lg:hidden">{menuOpen ? <X size={20} /> : <Menu size={20} />}</button>
-        </nav>
-        {menuOpen && <div className="grid gap-2 border-t border-[#eae4d8] bg-[#fbf8f3] px-4 py-3 lg:hidden"><label className="flex min-h-11 items-center gap-2 rounded-xl border border-[#eae4d8] bg-white px-3"><MapPin size={16} /><select value={city} onChange={(e) => setCity(e.target.value)} aria-label="Choose city" className="flex-1 bg-transparent"><option value="">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}</select></label><a href="#how-it-works" onClick={() => setMenuOpen(false)} className="rounded-xl p-3 font-semibold">How it works</a><button onClick={() => { setOnly((o) => ({ ...o, favs: !o.favs })); setMenuOpen(false); }} className="rounded-xl p-3 text-left font-semibold">Favourites</button><button onClick={() => { setTrackOpen(true); setMenuOpen(false); }} className="rounded-xl p-3 text-left font-semibold">Track order</button><div className="flex gap-2"><Link to="/for-restaurants" className="flex min-h-11 flex-1 items-center justify-center rounded-xl border border-[#eae4d8] bg-white font-bold">For restaurants</Link><Link to="/login" className="flex min-h-11 flex-1 items-center justify-center rounded-xl bg-[#e4572e] font-bold text-white">Log in</Link></div></div>}
-      </header>
-
-      <section className="relative mx-auto grid max-w-[1440px] items-center gap-10 px-4 pb-10 pt-9 sm:px-8 sm:pb-14 sm:pt-14 lg:grid-cols-[1.05fr_.95fr] lg:px-16 lg:pb-20 lg:pt-16">
-        <div className="relative z-10">
-          <div className="mb-5 inline-flex min-h-9 items-center gap-2 rounded-full bg-[#e5f4e9] px-3.5 text-[12px] font-extrabold text-[#087b49]"><span className="h-2 w-2 animate-pulse rounded-full bg-[#0a9d5c] motion-reduce:animate-none" />{rows === null ? 'Finding restaurants near you' : `${openNow.length} ${openNow.length === 1 ? 'restaurant' : 'restaurants'} open now${city ? ` in ${city}` : ''}`}</div>
-          <h1 className="max-w-[700px] text-[38px] font-black leading-[1.05] tracking-[-.035em] sm:text-5xl lg:text-[64px]">Order from the best <span className="text-[#e4572e]">restaurants</span> in your city.</h1>
-          <p className="mt-4 max-w-xl text-[15px] leading-7 text-[#667775] sm:text-base">Discover the local spots you love. Browse their menus, order directly, and follow along while your meal is prepared.</p>
-          <div className="mt-6 flex flex-col gap-2 rounded-[20px] border border-[#eae4d8] bg-white p-2 shadow-[0_14px_35px_rgba(15,31,30,.09)] sm:flex-row sm:items-center">
-            <div className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3"><Search size={19} className="shrink-0 text-[#667775]" /><input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && document.getElementById('restaurants')?.scrollIntoView({ behavior: 'smooth' })} placeholder="Restaurant, cuisine or area" aria-label="Search restaurants" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#98a19e] focus-visible:ring-0" />{q && <button onClick={() => setQ('')} aria-label="Clear search" className="grid h-10 w-10 place-items-center rounded-full hover:bg-[#f6f2eb]"><X size={16} /></button>}</div>
-            <label className="flex min-h-12 items-center gap-2 border-t border-[#f0ece4] px-3 text-sm text-[#667775] sm:border-l sm:border-t-0"><MapPin size={17} className="text-[#0a9d5c]" /><select value={city} onChange={(e) => setCity(e.target.value)} aria-label="Search by city" className="min-w-0 flex-1 bg-transparent font-semibold outline-none"><option value="">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}</select></label>
-            <button onClick={() => document.getElementById('restaurants')?.scrollIntoView({ behavior: 'smooth' })} className="min-h-12 rounded-[14px] bg-gradient-to-r from-[#e4572e] to-[#ff7a45] px-6 text-sm font-extrabold text-white shadow-sm hover:brightness-105 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#e4572e]/25">Search</button>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center gap-2"><span className="mr-1 text-xs font-bold text-[#667775]">Popular</span>{cuisines.slice(0, 4).map((c) => <button key={c} onClick={() => { setCuisine(c); document.getElementById('restaurants')?.scrollIntoView({ behavior: 'smooth' }); }} className="min-h-10 rounded-full border border-[#eae4d8] bg-white px-3.5 text-xs font-semibold text-[#465653] hover:border-[#e4572e]">{EMOJI[c] || '🍽️'} {c}</button>)}</div>
-          <div className="mt-7 grid max-w-xl grid-cols-3 divide-x divide-[#eae4d8]">
-            {averageRating && <div className="pr-3"><p className="flex items-center gap-1.5 text-lg font-extrabold"><Star size={16} className="fill-[#f3b51b] text-[#f3b51b]" />{averageRating}</p><p className="mt-1 text-[11px] text-[#667775]">Average rating</p></div>}
-            {averageTime && <div className="px-3"><p className="text-lg font-extrabold">{averageTime} min</p><p className="mt-1 text-[11px] text-[#667775]">Average prep time</p></div>}
-            {listed.length > 0 && <div className="px-3"><p className="text-sm font-extrabold">Direct</p><p className="mt-1 text-[11px] text-[#667775]">Orders go to the restaurant</p></div>}
-          </div>
-        </div>
-        <div className="relative hidden min-h-[440px] lg:block" aria-label="Popular local restaurants">
-          {collage.length ? collage.map((r, i) => <div key={r.id} className={cn('absolute overflow-hidden rounded-[26px] border-[5px] border-white shadow-[0_24px_55px_rgba(15,31,30,.2)]', i === 0 ? 'left-[5%] top-[9%] z-20 h-[300px] w-[48%] rotate-[-7deg]' : i === 1 ? 'right-[2%] top-[1%] z-10 h-[280px] w-[43%] rotate-[7deg]' : 'bottom-[3%] right-[18%] z-30 h-[230px] w-[42%] rotate-[4deg]')}><Cover r={r} alt={`${r.name} restaurant`} className="h-full w-full" /><div className="absolute inset-0 bg-gradient-to-t from-black/65 to-transparent" /><div className="absolute bottom-4 left-4 text-white"><p className="text-lg font-extrabold">{r.name}</p><p className="mt-1 flex items-center gap-1 text-sm"><Star size={13} className="fill-yellow-300 text-yellow-300" />{ratingOf(r).toFixed(1)} · {(r.cuisines || []).slice(0, 2).join(' · ')}</p></div></div>) : <div className="absolute inset-8 grid place-items-center rounded-[30px] bg-gradient-to-br from-[#f4d4ad] to-[#e4efe6] text-8xl">🍽️</div>}
-          {topRated && <div className="absolute right-[-2%] top-[48%] z-40 flex items-center gap-3 rounded-2xl border border-white/70 bg-white/85 p-3 shadow-xl backdrop-blur-xl"><div className="grid h-10 w-10 place-items-center rounded-xl bg-[#fff3d1] text-[#9b6800]"><Star size={18} fill="currentColor" /></div><div><p className="text-[10px] font-bold uppercase tracking-wide text-[#667775]">Top rated nearby</p><p className="max-w-32 truncate text-sm font-extrabold">{topRated.name} · {ratingOf(topRated).toFixed(1)}</p></div></div>}
-          <div className="absolute bottom-[4%] left-[2%] z-40 flex items-center gap-3 rounded-2xl border border-white/70 bg-white/85 p-3 shadow-xl backdrop-blur-xl"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#e5f4e9] text-[#0a9d5c]"><Bike size={19} /></span><div><p className="text-[10px] font-bold uppercase tracking-wide text-[#667775]">Order #2048 · Preparing</p><p className="text-sm font-extrabold">The kitchen is on it</p></div><span className="ml-2 h-2 w-2 rounded-full bg-[#0a9d5c]" /></div>
-        </div>
+    <main className="mx-auto max-w-6xl px-4 sm:px-6">
+      <section className="pt-6 sm:pt-10"><h1 className="text-[21px] font-bold tracking-[-.035em] sm:text-[28px]">What are you craving today?</h1>
+        <div className="mt-4 flex h-[54px] items-center gap-2 rounded-[18px] border border-[var(--market-line)] bg-[var(--market-card)] p-1.5 pl-4 shadow-sm"><Search size={18} className="shrink-0 text-[var(--market-muted)]" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Restaurant, dish or cuisine" aria-label="Search restaurants" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--market-muted)]" /><button type="button" onClick={() => setFilterOpen(true)} aria-label={`Open filters${activeCount ? `, ${activeCount} active` : ''}`} className="relative grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-[#e4572e] text-white focus-visible:ring-2 focus-visible:ring-offset-2"><SlidersHorizontal size={18} />{activeCount > 0 && <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-[#10201f] px-1 text-[9px]">{activeCount}</span>}</button></div>
       </section>
 
-      <main className="mx-auto max-w-[1440px] px-4 sm:px-8 lg:px-16">
-        <section className="pb-9" aria-labelledby="categories-title"><div className="mb-4 flex items-end justify-between"><div><p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#e4572e]">Find your craving</p><h2 id="categories-title" className="mt-1 text-xl font-extrabold tracking-[-.025em] sm:text-2xl">Browse by category</h2></div><button onClick={() => { setCuisine(''); document.getElementById('restaurants')?.scrollIntoView({ behavior: 'smooth' }); }} className="hidden text-sm font-bold text-[#e4572e] sm:block">View all <ArrowRight size={15} className="inline" /></button></div><div className="scroll-hide flex gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">{cuisines.map((c) => <button key={c} onClick={() => { setCuisine(cuisine === c ? '' : c); document.getElementById('restaurants')?.scrollIntoView({ behavior: 'smooth' }); }} className={cn('flex min-h-[86px] min-w-[132px] items-center gap-3 rounded-[18px] border px-4 text-left transition hover:-translate-y-0.5 hover:border-[#f0b49f] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#e4572e]/20 motion-reduce:transition-none md:min-w-0', cuisine === c ? 'border-[#e4572e] bg-[#fff2ed]' : 'border-[#eae4d8] bg-white')}><span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#fbf8f3] text-2xl">{EMOJI[c] || '🍽️'}</span><span className="text-sm font-bold">{c}</span></button>)}</div></section>
+      <section className="mt-6" aria-label="Quick filters"><div className="scroll-hide -mx-4 flex gap-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">{[...STORIES, ...cuisines.map((c) => ({ label: c, emoji: CUISINE_EMOJI[c] || '🍽️', key: `cuisine:${c}` }))].map((item) => { const active = item.key.startsWith('cuisine:') ? cuisine === item.label : item.key === 'top' ? only.top : item.key === 'new' ? only.fresh : only.free; return <button key={item.label} onClick={() => item.key.startsWith('cuisine:') ? setCuisine(cuisine === item.label ? '' : item.label) : toggle(item.key === 'top' ? 'top' : item.key === 'new' ? 'fresh' : 'free')} aria-pressed={active} className="flex min-w-[64px] flex-col items-center gap-1.5 text-[11px] font-medium text-[var(--market-ink)]"><span className={cn('grid h-[62px] w-[62px] place-items-center rounded-full bg-gradient-to-br from-[#ff7a45] via-[#e4572e] to-[#ffc06c] p-[2px]')}><span className={cn('grid h-full w-full place-items-center rounded-full bg-[var(--market-card)] text-[25px]', active && 'bg-[#e4572e]/10')}>{item.emoji}</span></span><span className="max-w-[80px] truncate">{item.label}</span></button>; })}</div></section>
 
-        <section className="pb-10" aria-label="Marketplace highlights"><div className="grid gap-3 md:grid-cols-3">{banners.map((b) => <div key={b.title} className={cn('relative flex min-h-[130px] items-center overflow-hidden rounded-[22px] bg-gradient-to-r p-5 text-white', b.tone)}><div><p className="text-[10px] font-extrabold uppercase tracking-[.17em] text-white/70">{b.eyebrow}</p><h3 className="mt-1 text-lg font-extrabold">{b.title}</h3><p className="mt-1 text-xs text-white/80">{b.detail}</p></div><span className="absolute -right-1 bottom-[-18px] text-7xl opacity-90" aria-hidden="true">{b.emoji}</span></div>)}</div></section>
+      <section id="quick-filters" className="scroll-hide -mx-4 mt-5 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" aria-label="Filter restaurants">
+        {chip('All', !filtering, clear)}{chip('Open now', only.open, () => toggle('open'))}{chip('Delivery', only.delivery, () => toggle('delivery'))}{chip('4.0+', only.top, () => toggle('top'))}
+      </section>
 
-        {!filtering && featured.length > 0 && <section className="pb-12" aria-labelledby="featured-title"><div className="mb-4 flex items-end justify-between"><div><p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#e4572e]">Handpicked for you</p><h2 id="featured-title" className="mt-1 text-xl font-extrabold tracking-[-.025em] sm:text-2xl">Featured restaurants</h2></div><a href="#restaurants" className="text-sm font-bold text-[#e4572e]">Explore all <ArrowRight size={15} className="inline" /></a></div><div className="scroll-hide -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:px-0 lg:grid-cols-4">{featured.map((r) => <div key={r.id} className="w-[78vw] max-w-[300px] shrink-0 snap-start sm:w-auto sm:max-w-none"><RestaurantCard r={r} fav={favs.includes(r.id)} onFav={toggleFav} onOpen={open} currency={settings.currency} compact /></div>)}</div></section>}
+      <section id="restaurants" className="scroll-mt-24 pb-8 pt-7" aria-labelledby="popular-title"><div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[11px] font-semibold text-[var(--market-muted)]">{city || 'Local favourites'}</p><h2 id="popular-title" className="text-[19px] font-bold tracking-tight">Popular near you</h2></div><div className="flex items-center gap-2"><div className="flex rounded-full border border-[var(--market-line)] bg-[var(--market-card)] p-1" aria-label="Restaurant layout"><button onClick={() => { setLayout('cards'); try { localStorage.setItem('menuqr-layout', 'cards'); } catch {} }} aria-label="Photo cards" aria-pressed={layout === 'cards'} className={cn('grid h-9 w-9 place-items-center rounded-full', layout === 'cards' && 'bg-[#e4572e] text-white')}><LayoutGrid size={16} /></button><button onClick={() => { setLayout('compact'); try { localStorage.setItem('menuqr-layout', 'compact'); } catch {} }} aria-label="Compact rows" aria-pressed={layout === 'compact'} className={cn('grid h-9 w-9 place-items-center rounded-full', layout === 'compact' && 'bg-[#e4572e] text-white')}><Rows3 size={16} /></button><span className="mx-1 h-6 w-px bg-[var(--market-line)]" /><button onClick={() => setView('list')} aria-pressed={view === 'list'} className={cn('rounded-full px-3 py-2 text-xs font-bold', view === 'list' && 'bg-[#e4572e] text-white')}>List</button><button onClick={() => setView('map')} aria-pressed={view === 'map'} className={cn('rounded-full px-3 py-2 text-xs font-bold', view === 'map' && 'bg-[#e4572e] text-white')}>Map</button></div><button onClick={clear} className="min-h-11 px-2 text-xs font-bold text-[#e4572e]">See all</button></div></div>
+        {view === 'map' ? <div className="grid gap-4 lg:grid-cols-[minmax(280px,.8fr)_minmax(0,1.4fr)]"><div className="order-2 space-y-3 lg:order-1 lg:max-h-[72vh] lg:overflow-y-auto lg:pr-2">{mapRows.length ? mapRows.slice(0, 60).map((r) => <CompactCard key={r.id} r={r} fav={favs.includes(r.id)} onFav={toggleFav} onOpen={open} currency={settings.currency} />) : <p className="rounded-2xl border border-[var(--market-line)] bg-[var(--market-card)] p-6 text-sm text-[var(--market-muted)]">No restaurants with a saved map location match here yet.</p>}</div><div className="order-1 min-w-0 lg:order-2"><Suspense fallback={<div className="h-[60vh] animate-pulse rounded-3xl bg-[var(--market-line)]" />}><MarketplaceMap restaurants={mapRows} theme={theme} onOpen={open} onNearMe={() => setMapBounds(null)} onLocation={setUserLocation} onSearchArea={setMapBounds} userLocation={userLocation} /></Suspense></div></div> : <><div className={cn('grid gap-4', layout === 'cards' ? 'sm:grid-cols-2 lg:grid-cols-4' : 'grid-cols-1')}>{rows === null ? [0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} />) : error ? <div className="col-span-full rounded-3xl border border-[var(--market-line)] bg-[var(--market-card)] p-10 text-center"><p className="font-bold">We couldn’t load restaurants</p><button onClick={() => { setRows(null); setError(false); setRetry((n) => n + 1); }} className="mt-3 min-h-11 rounded-full bg-[#e4572e] px-5 text-sm font-bold text-white">Retry</button></div> : shown.length ? visibleRows.map((r) => layout === 'cards' ? <PhotoCard key={r.id} restaurant={r} fav={favs.includes(r.id)} onFav={toggleFav} onOpen={open} currency={settings.currency} distance={userLocation && Number.isFinite(r.lat) && Number.isFinite(r.lng) ? distanceKm(userLocation, r) : null} /> : <CompactCard key={r.id} r={r} fav={favs.includes(r.id)} onFav={toggleFav} onOpen={open} currency={settings.currency} />) : <div className="col-span-full rounded-3xl border border-[var(--market-line)] bg-[var(--market-card)] px-6 py-12 text-center"><UtensilsCrossed className="mx-auto text-[var(--market-muted)]" /><h3 className="mt-3 font-bold">{filtering ? 'No restaurants match those filters' : 'No restaurants nearby yet'}</h3><p className="mt-1 text-sm text-[var(--market-muted)]">Try another craving or clear your filters.</p>{filtering && <button onClick={clear} className="mt-4 min-h-11 rounded-full bg-[#e4572e] px-5 text-sm font-bold text-white">Clear filters</button>}</div>}</div>{shown.length > visibleLimit && <div className="pt-5 text-center"><button onClick={() => setVisibleLimit((n) => n + 60)} className="min-h-11 rounded-full border border-[var(--market-line)] bg-[var(--market-card)] px-6 text-sm font-bold">Load more restaurants</button></div>}</>}
+      </section>
+    </main>
 
-        <section id="restaurants" className="scroll-mt-32 pb-16" aria-labelledby="restaurants-title"><div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#e4572e]">Made around you</p><h2 id="restaurants-title" className="mt-1 text-xl font-extrabold tracking-[-.025em] sm:text-2xl">{city ? `All restaurants in ${city}` : 'All restaurants'}</h2></div><p className="text-sm font-semibold text-[#667775]">{shown.length} places</p></div>
-          <div className="sticky top-[68px] z-30 -mx-4 mb-5 border-y border-[#eae4d8]/80 bg-[#fbf8f3]/90 px-4 py-3 backdrop-blur-xl sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0"><div className="scroll-hide flex gap-2 overflow-x-auto pb-1"><Chip active={!filtering} onClick={clearAll}>All</Chip><Chip active={only.open} onClick={() => toggleOnly('open')}>Open now</Chip><Chip active={only.delivery} onClick={() => toggleOnly('delivery')}>Delivery</Chip><Chip active={only.top} onClick={() => toggleOnly('top')}>4.0+</Chip><Chip active={only.free} onClick={() => toggleOnly('free')}>Free delivery</Chip><Chip active={only.favs} onClick={() => toggleOnly('favs')}><Heart size={14} className="mr-1 inline" />Favourites</Chip><label className="flex min-h-11 shrink-0 items-center rounded-full border border-[#eae4d8] bg-white px-3 text-xs font-bold text-[#465653]"><select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort restaurants" className="bg-transparent outline-none"><option value="recommended">Recommended</option><option value="rating">Top rated</option><option value="orders">Most ordered</option><option value="newest">Newest</option></select></label></div></div>
-          {rows === null ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((n) => <SkeletonCard key={n} />)}</div> : settings.marketplaceEnabled === false ? <p className="rounded-[22px] border border-[#eae4d8] bg-white py-20 text-center text-[#667775]">The restaurant list is not available right now.</p> : shown.length === 0 ? <div className="mx-auto max-w-md rounded-[24px] border border-[#eae4d8] bg-white px-6 py-14 text-center"><span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#fbf8f3] text-[#667775]"><UtensilsCrossed size={28} /></span><h3 className="mt-4 text-xl font-extrabold">{filtering ? 'No restaurants match just yet' : 'No restaurants nearby yet'}</h3><p className="mt-2 text-sm leading-6 text-[#667775]">{filtering ? 'Try adjusting your search or filters to find more places.' : 'We are getting your neighborhood ready. Check back soon.'}</p>{filtering && <button onClick={clearAll} className="mt-5 min-h-11 rounded-[13px] bg-[#0f1f1e] px-5 font-bold text-white">Clear filters</button>}</div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{shown.map((r) => <RestaurantCard key={r.id} r={r} fav={favs.includes(r.id)} onFav={toggleFav} onOpen={open} currency={settings.currency} />)}</div>}
-        </section>
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-28 bg-gradient-to-t from-[var(--market-bg)] via-[var(--market-bg)]/85 to-transparent" />
+    <nav aria-label="Explore navigation" className="fixed inset-x-[30px] bottom-4 z-40 mx-auto flex h-14 max-w-md items-center justify-around rounded-full border border-[var(--market-line)] bg-[var(--market-glass)] px-2 shadow-[0_12px_32px_rgba(0,0,0,.16)] backdrop-blur-xl lg:hidden">
+      <button onClick={() => setView('list')} className={cn('flex h-10 items-center gap-2 rounded-full px-4 text-xs font-bold', view === 'list' ? 'bg-[#e4572e] text-white' : 'text-[var(--market-ink)]')} aria-current={view === 'list' ? 'page' : undefined}><Search size={15} />Explore</button><button onClick={() => setView('map')} className={cn('flex h-10 items-center gap-1.5 rounded-full px-2 text-xs font-semibold', view === 'map' ? 'bg-[#e4572e] text-white' : 'text-[var(--market-ink)]')} aria-current={view === 'map' ? 'page' : undefined}><MapPin size={16} />Map</button><button onClick={() => { setOnly((s) => ({ ...s, favs: !s.favs })); setView('list'); document.getElementById('restaurants')?.scrollIntoView({ behavior: 'smooth' }); }} className="flex h-10 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-[var(--market-ink)]"><Heart size={16} />Saved</button><button onClick={() => setTrackOpen(true)} className="flex h-10 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-[var(--market-ink)]"><Bike size={16} />Orders</button>
+    </nav>
 
-        <section id="how-it-works" className="scroll-mt-24 pb-16"><div className="mx-auto max-w-2xl text-center"><p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#e4572e]">Easy as 1, 2, 3</p><h2 className="mt-2 text-2xl font-extrabold tracking-[-.03em] sm:text-3xl">A better way to order local</h2><p className="mt-2 text-sm text-[#667775]">Everything you need for a delicious meal, right here.</p></div><div className="mt-7 grid gap-4 md:grid-cols-3">{[[Search, 'Browse nearby', 'Find restaurants and cuisines you love, all in one place.'], [ShoppingBag, 'Pick your meal', 'Explore the menu and choose exactly what you are craving.'], [Navigation, 'Order and track', 'Send your order straight to the restaurant and follow its progress.']].map(([Icon, title, detail], i) => <article key={title} className="rounded-[22px] border border-[#eae4d8] bg-white p-6"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#fff0e9] text-[#e4572e]"><Icon size={22} /></span><p className="mt-5 text-xs font-extrabold text-[#e4572e]">0{i + 1}</p><h3 className="mt-1 text-lg font-extrabold">{title}</h3><p className="mt-2 text-sm leading-6 text-[#667775]">{detail}</p></article>)}</div></section>
-
-        <section className="relative mb-16 overflow-hidden rounded-[28px] bg-[#0e2a28] px-6 py-9 text-white sm:px-10 sm:py-12 lg:flex lg:items-center lg:justify-between"><div className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full bg-[#e4572e]/25 blur-[90px]" /><div className="relative max-w-2xl"><p className="text-xs font-extrabold uppercase tracking-[.16em] text-[#ffad8f]">For restaurant owners</p><h2 className="mt-2 text-2xl font-extrabold tracking-[-.03em] sm:text-3xl">Own a restaurant? Get discovered and take orders online.</h2><div className="mt-5 flex flex-wrap gap-x-5 gap-y-3 text-sm text-white/75"><span><Check size={15} className="mr-1 inline text-[#5cdb99]" />Reach hungry locals</span><span><Check size={15} className="mr-1 inline text-[#5cdb99]" />Your menu, always up to date</span><span><Check size={15} className="mr-1 inline text-[#5cdb99]" />Orders go direct to you</span></div><div className="mt-7 flex flex-wrap items-center gap-4"><Link to="/signup" className="inline-flex min-h-12 items-center gap-2 rounded-[14px] bg-gradient-to-r from-[#e4572e] to-[#ff7a45] px-5 font-extrabold text-white">Register your restaurant <ArrowRight size={17} /></Link><Link to="/login" className="min-h-11 py-3 text-sm font-bold text-white/80 underline decoration-white/30 underline-offset-4">Already registered? Log in</Link></div></div><div className="relative mt-8 hidden min-w-64 rounded-[20px] border border-white/15 bg-white/[.08] p-5 shadow-2xl backdrop-blur lg:block"><p className="text-xs font-bold text-white/60">YOUR RESTAURANT, LIVE</p><div className="mt-5 flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-[#0a9d5c]/20 text-[#5cdb99]"><ClipboardList size={20} /></span><div><p className="text-sm font-extrabold">Orders coming in</p><p className="text-xs text-white/60">Ready when you are</p></div><span className="ml-auto h-2 w-2 rounded-full bg-[#5cdb99]" /></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full w-2/3 rounded-full bg-gradient-to-r from-[#e4572e] to-[#ff7a45]" /></div></div></section>
-      </main>
-
-      <footer className="border-t border-[#eae4d8] bg-white"><div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-7 text-sm text-[#667775] sm:px-8 lg:px-16"><Link to="/" className="font-extrabold text-[#0f1f1e]">{settings.appName}</Link><div className="flex items-center gap-2 text-xs"><span>A product of</span><span className="font-bold text-[#0f1f1e]">{settings.companyName}</span><CompanyLockup size={25} /></div><div className="flex gap-4 text-xs"><a href={settings.companyWebsite || '#'} className="hover:text-[#e4572e]">Contact</a><Link to="/for-restaurants" className="hover:text-[#e4572e]">For restaurants</Link></div></div></footer>
-
-      <nav aria-label="Mobile navigation" className="fixed inset-x-3 bottom-3 z-50 grid grid-cols-3 rounded-[20px] border border-white/10 bg-[#0e2a28]/95 p-1.5 text-white shadow-[0_12px_40px_rgba(15,31,30,.35)] backdrop-blur-xl md:hidden"><button onClick={() => { clearAll(); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl bg-white/10 text-[10px] font-bold"><Search size={17} />Explore</button><button onClick={() => { setOnly((o) => ({ ...o, favs: !o.favs })); document.getElementById('restaurants')?.scrollIntoView({ behavior: 'smooth' }); }} className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl text-[10px] font-bold"><Heart size={17} />Favourites</button><button onClick={() => setTrackOpen(true)} className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl text-[10px] font-bold"><Navigation size={17} />Track order</button></nav>
-
-      {trackOpen && <div className="fixed inset-0 z-[60] flex items-end justify-center bg-[#0f1f1e]/45 p-3 backdrop-blur-sm sm:items-center" role="presentation" onClick={(e) => e.target === e.currentTarget && setTrackOpen(false)}><section role="dialog" aria-modal="true" aria-labelledby="track-title" className="w-full max-w-md rounded-[24px] border border-[#eae4d8] bg-[#fbf8f3] p-6 shadow-2xl"><div className="flex items-start justify-between"><div><p className="text-xs font-extrabold uppercase tracking-widest text-[#e4572e]">Order updates</p><h2 id="track-title" className="mt-1 text-2xl font-extrabold">Track your order</h2></div><button onClick={() => setTrackOpen(false)} aria-label="Close tracking dialog" className="grid h-11 w-11 place-items-center rounded-full border border-[#eae4d8] bg-white"><X size={18} /></button></div><p className="mt-2 text-sm leading-6 text-[#667775]">Enter the order link details (restaurant ID and order ID) from your confirmation.</p><form onSubmit={submitTrack} className="mt-5"><label htmlFor="track-code" className="mb-2 block text-xs font-bold text-[#465653]">Order code or link</label><input id="track-code" value={trackCode} onChange={(e) => setTrackCode(e.target.value)} placeholder="Restaurant ID / Order ID" className="min-h-12 w-full rounded-[13px] border border-[#eae4d8] bg-white px-4 outline-none focus:border-[#e4572e] focus:ring-4 focus:ring-[#e4572e]/15" /><button type="submit" disabled={trackCode.trim().replace(/^#/, '').split(/[/:\s]+/).filter(Boolean).length < 2} className="mt-3 min-h-12 w-full rounded-[13px] bg-[#0f1f1e] font-bold text-white disabled:opacity-40">Continue to tracking <ArrowRight size={16} className="ml-1 inline" /></button></form><p className="mt-4 text-center text-xs text-[#667775]">Your restaurant can also share a direct tracking link.</p></section></div>}
-    </div>
-  );
+    <Modal open={filterOpen} onClose={() => setFilterOpen(false)} title="Filters" dragToClose><div className="space-y-5"><fieldset><legend className="mb-2 text-sm font-bold">Sort by</legend><div className="flex flex-wrap gap-2">{[['recommended','Recommended'],['rating','Top rated'],['orders','Most ordered'],['newest','Newest']].map(([value,label]) => <button key={value} onClick={() => setSort(value)} className={cn('min-h-11 rounded-full border px-3 text-xs font-semibold', sort === value ? 'border-[#e4572e] bg-[#e4572e] text-white' : 'border-[var(--market-line)]')}>{label}</button>)}</div></fieldset><fieldset><legend className="mb-2 text-sm font-bold">Show only</legend><div className="flex flex-wrap gap-2">{[['open','Open now'],['delivery','Delivery'],['free','Free delivery'],['top','4.0+'],['favs','Saved']].map(([key,label]) => <button key={key} aria-pressed={only[key]} onClick={() => toggle(key)} className={cn('min-h-11 rounded-full border px-3 text-xs font-semibold', only[key] ? 'border-[#e4572e] bg-[#e4572e] text-white' : 'border-[var(--market-line)]')}>{label}</button>)}</div></fieldset><fieldset><legend className="mb-2 text-sm font-bold">Cuisine</legend><div className="flex flex-wrap gap-2">{cuisines.map((c) => <button key={c} aria-pressed={filterCuisines.includes(c)} onClick={() => setFilterCuisines((s) => s.includes(c) ? s.filter((x) => x !== c) : [...s, c])} className={cn('min-h-11 rounded-full border px-3 text-xs font-semibold', filterCuisines.includes(c) ? 'border-[#e4572e] bg-[#e4572e] text-white' : 'border-[var(--market-line)]')}>{CUISINE_EMOJI[c] || '🍽️'} {c}</button>)}</div></fieldset><fieldset><legend className="mb-2 text-sm font-bold">Area</legend><div className="flex flex-wrap gap-2">{areas.map((a) => <button key={a} aria-pressed={area === a} onClick={() => setArea(area === a ? '' : a)} className={cn('min-h-11 rounded-full border px-3 text-xs font-semibold', area === a ? 'border-[#e4572e] bg-[#e4572e] text-white' : 'border-[var(--market-line)]')}>{a}</button>)}</div></fieldset><div className="flex items-center justify-between border-t border-[var(--market-line)] pt-4"><button onClick={clear} className="min-h-11 px-2 text-sm font-bold text-[#e4572e]">Reset</button><button onClick={() => setFilterOpen(false)} className="min-h-11 rounded-xl bg-[#e4572e] px-5 text-sm font-bold text-white">Show {shown.length} restaurants</button></div></div></Modal>
+    <Modal open={trackOpen} onClose={() => setTrackOpen(false)} title="Your orders"><form onSubmit={track} className="mt-1"><label htmlFor="track-code" className="mb-2 block text-xs font-semibold">Enter an order code or tracking link</label><div className="flex gap-2"><input id="track-code" value={trackCode} onChange={(e) => setTrackCode(e.target.value)} placeholder="Restaurant ID / Order ID" className="min-h-12 min-w-0 flex-1 rounded-xl border border-[var(--market-line)] bg-[var(--market-card)] px-4 outline-none focus:border-[#e4572e]" /><button type="submit" className="min-h-12 rounded-xl bg-[#e4572e] px-4 font-bold text-white">Track</button></div></form><h3 className="mt-6 text-sm font-bold">Recent orders</h3>{orders.length ? <div className="mt-2 divide-y divide-[var(--market-line)]">{[...orders].reverse().map((o) => <button key={`${o.restaurantId || o.rid}:${o.orderId || o.oid}`} onClick={() => nav(`/track/${o.restaurantId || o.rid}/${o.orderId || o.oid}`)} className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left"><span><span className="block text-sm font-semibold">Order #{o.number}</span><span className="text-xs text-[var(--market-muted)]">{new Date(o.date || o.at).toLocaleString()}</span></span><span className="text-xs font-bold text-[#e4572e]">Track →</span></button>)}</div> : <p className="mt-2 text-sm text-[var(--market-muted)]">Orders placed on this device will appear here.</p>}</Modal>
+    <span className="sr-only" aria-live="polite">{shown.length} restaurants found</span>
+  </div>;
 }

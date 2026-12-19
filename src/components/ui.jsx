@@ -186,17 +186,32 @@ export function Empty({ icon: Icon, title, text, action }) {
 }
 
 /* ---------- Modal ---------- */
-export function Modal({ open, onClose, title, children, footer, wide }) {
+export function Modal({ open, onClose, title, children, footer, wide, dragToClose = false }) {
+  const dialogRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    const onKey = (e) => e.key === 'Escape' && onClose?.();
+    const onKey = (e) => {
+      if (e.key === 'Escape') { onCloseRef.current?.(); return; }
+      if (e.key !== 'Tab' || !dialogRef.current) return;
+      const focusable = [...dialogRef.current.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) => !el.hasAttribute('hidden'));
+      if (!focusable.length) { e.preventDefault(); dialogRef.current.focus(); return; }
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
+    const previousFocus = document.activeElement;
+    const focusTimer = setTimeout(() => dialogRef.current?.querySelector('button, input, select, textarea, a[href]')?.focus(), 0);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
+      clearTimeout(focusTimer);
+      previousFocus?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   return (
     <AnimatePresence>
@@ -206,12 +221,18 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
+          onMouseDown={(e) => e.target === e.currentTarget && onCloseRef.current?.()}
         >
           <motion.div
+            ref={dialogRef}
+            drag={dragToClose ? 'y' : false}
+            dragConstraints={dragToClose ? { top: 0, bottom: 0 } : undefined}
+            dragElastic={dragToClose ? 0.15 : undefined}
+            onDragEnd={dragToClose ? (_, info) => { if (info.offset.y > 110 || info.velocity.y > 500) onCloseRef.current?.(); } : undefined}
             role="dialog"
             aria-modal="true"
-            aria-label={title}
+            aria-labelledby="modal-title"
+            tabIndex={-1}
             initial={{ y: 40, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 40, opacity: 0 }}
@@ -222,7 +243,7 @@ export function Modal({ open, onClose, title, children, footer, wide }) {
             )}
           >
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-              <h2 className="font-display text-lg font-bold">{title}</h2>
+              <h2 id="modal-title" className="font-display text-lg font-bold">{title}</h2>
               <button onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">
                 <X size={18} />
               </button>

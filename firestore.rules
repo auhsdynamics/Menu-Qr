@@ -48,6 +48,13 @@ service cloud.firestore {
         && restaurantData(rid).get('approval', 'approved') == 'approved';
     }
 
+    function validRestaurantLocation(data) {
+      return (!('lat' in data) && !('lng' in data))
+        || (data.get('lat', null) == null && data.get('lng', null) == null)
+        || (data.get('lat', null) is number && data.lat >= -90 && data.lat <= 90
+            && data.get('lng', null) is number && data.lng >= -180 && data.lng <= 180);
+    }
+
     // Customers may only order from approved, active restaurants.
     function acceptsOrders(rid) {
       return exists(/databases/$(database)/documents/restaurants/$(rid))
@@ -212,6 +219,7 @@ service cloud.firestore {
 
       allow update: if isAdmin()
         || (ownsRestaurant(rid)
+            && validRestaurantLocation(request.resource.data)
             && !request.resource.data.diff(resource.data).affectedKeys()
                  .hasAny(['ownerId', 'planId', 'paidUntil', 'active', 'createdAt', 'views', 'orderClicks', 'orderCount', 'mpClicks', 'ratingSum', 'ratingCount', 'approval', 'approvedAt', 'rejectReason', 'featured', 'marketplaceOverride']))
         || isCounterBump();

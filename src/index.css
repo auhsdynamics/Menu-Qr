@@ -95,6 +95,26 @@
 .menu-dark .bg-ink\/50 { background-color: rgb(0 0 0 / 0.6); }
 .menu-dark [role='dialog'], .menu-dark .rounded-t-3xl { color: #eef3f1; }
 
+/* Public marketplace theme is scoped to Explore; owner and admin screens keep their own palette. */
+.marketplace {
+  --market-bg: #fbf8f3;
+  --market-ink: #10201f;
+  --market-muted: #6b7a78;
+  --market-card: #ffffff;
+  --market-line: #ece7dd;
+  --market-glass: rgb(255 255 255 / 82%);
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+.marketplace[data-theme='dark'] {
+  --market-bg: #0a1413;
+  --market-ink: #f1f6f5;
+  --market-muted: #8fa6a2;
+  --market-card: #111f1e;
+  --market-line: #1d302e;
+  --market-glass: rgb(20 36 34 / 82%);
+}
+.marketplace header a > span > span:last-child { color: var(--market-ink); }
+
 @media print {
   body * {
     visibility: hidden;
